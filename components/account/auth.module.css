@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Google Sans';
+  src: url('/auth/google-sans-medium.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
 .page {
   min-height: 100svh;
   padding: 24px;
@@ -142,6 +150,48 @@
 
 .form {
   margin-top: 24px;
+}
+
+.googleButton {
+  --google-button-fill: #ffffff;
+  --google-button-text: #1f1f1f;
+  --google-button-border: #747775;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 20px;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--google-button-border);
+  border-radius: 12px;
+  background-color: var(--google-button-fill);
+  color: var(--google-button-text);
+  font: 500 14px/20px 'Google Sans', Arial, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+:global(.dark) .googleButton {
+  --google-button-fill: #131314;
+  --google-button-text: #e3e3e3;
+  --google-button-border: #8e918f;
+}
+
+.googleButton img {
+  width: 20px;
+  height: auto;
+}
+
+@media (hover: hover) {
+  .googleButton:hover {
+    background-color: color-mix(in srgb, var(--google-button-fill), var(--google-button-text) 6%);
+  }
+}
+
+.googleButton:active {
+  background-color: color-mix(in srgb, var(--google-button-fill), var(--google-button-text) 10%);
 }
 
 .emailLabel {

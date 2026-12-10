@@ -83,7 +83,10 @@ export async function AuthPage({ mode, params }: {
               {config.accountsEnabled && googleAuthConfigured() && (
                 <form action={signInWithGoogle} className={styles.form}>
                   <input type="hidden" name="next" value={next} />
-                  <Button variant="outline" type="submit" className={styles.submit}>Continue with Google</Button>
+                  <button type="submit" className={styles.googleButton}>
+                    <Image src="/auth/google-g.png" alt="" width={20} height={20} />
+                    <span>Continue with Google</span>
+                  </button>
                 </form>
               )}
               <SignInForm mode={mode} next={next} enabled={config.accountsEnabled && config.emailDeliveryVerified && emailProviderConfigured()} initialEmail={initialEmail} />
