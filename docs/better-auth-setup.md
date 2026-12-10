@@ -12,7 +12,8 @@ Add the following in [Woff’s Vercel environment settings](https://vercel.com/s
 | --- | --- |
 | `BETTER_AUTH_URL` and `NEXT_PUBLIC_SITE_URL` | `https://woff-three.vercel.app` |
 | `BETTER_AUTH_SECRET` | Generate at least 32 random bytes. Keep the value stable across deployments and mark it Sensitive. |
-| `WOFF_AUTH_DATABASE_URL` | Supabase transaction-pooler connection string for the `woff_auth_app` database role, using TLS. Set a generated password on that role after applying the migration and mark the URL Sensitive. |
+| `WOFF_AUTH_DATABASE_URL` | Supabase transaction-pooler connection string for the `woff_auth_app` database role. Set a generated password on that role and mark the URL Sensitive. Use the CA setting below to enable TLS and verify the pooler hostname. |
+| `WOFF_AUTH_DATABASE_CA` | The PEM certificate from **Database → Settings → SSL configuration** in Supabase. With this setting, leave `sslmode` off the connection URL so the driver uses this CA. [Supabase TLS](https://supabase.com/docs/guides/platform/ssl-enforcement) |
 | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Use the existing [Google web OAuth client](https://console.cloud.google.com/auth/clients). Mark the secret Sensitive. |
 | `BREVO_SENDER_EMAIL` | The full email address verified under Senders in Brevo. [Sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) |
 | `BREVO_MCP_KEY` or `BREVO_API_KEY` | Use one Brevo key with permission to send transactional email. Save an MCP key as `BREVO_MCP_KEY` or a standard key as `BREVO_API_KEY`. Mark it Sensitive. [API key setup](https://help.brevo.com/hc/en-us/articles/40159485019794-Create-and-manage-your-API-keys) |
