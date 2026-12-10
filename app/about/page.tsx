@@ -95,7 +95,7 @@ export default function AboutPage() {
           <div className="space-y-4">
             <h2 className="text-2xl font-bold text-foreground">How We Handle Your Data</h2>
             <p className="text-muted-foreground leading-relaxed">
-              Files and notes are held to make sharing possible. {STANDARD_SPACE_RETENTION} Once a space expires, it is no longer available to open and its content is scheduled for permanent deletion.
+              {STANDARD_SPACE_RETENTION} When a room expires or its owner deletes it, Woff removes its contents from its database and storage.
             </p>
             <p className="text-muted-foreground leading-relaxed">
               {EXTENSION_FILE_RETENTION} {PRO_SPACE_RETENTION} Keep your originals or download a copy to your device.

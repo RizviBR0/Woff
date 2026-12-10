@@ -4,7 +4,7 @@ import { PublicSharingPage } from "@/components/public-sharing-page";
 export const metadata: Metadata = {
   title: "Online Notepad With a Shareable Link",
   description:
-    "Share notes and files instantly through a Woff room link. No sign-up required. Choose an optional time limit and keep your own copy of anything you need.",
+    "Share notes and files instantly through a Woff room link. Free rooms expire after 48 hours. No sign-up required.",
   alternates: {
     canonical: "/online-notepad-with-shareable-link",
   },

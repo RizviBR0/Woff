@@ -84,6 +84,8 @@ try {
     note = await queryRow('select n.* from public.notes n join public.entries e on e.id=n.entry_id where e.space_id=$1',[room.id]);
     assert.equal(room.is_pro,false);
     assert.equal(room.retention_days,2);
+    assert.equal(room.expiry_mode,'fixed');
+    assert.equal(room.expires_at.getTime()-room.created_at.getTime(),172_800_000);
     assert.match(note.content_html,/Keep a copy/);
     assert.equal(note.created_by_user_id,room.creator_device_id);
     await poll(()=>ownerPage.evaluate(()=>!new URL(location.href).searchParams.has('rk')),'secret URL cleanup');
@@ -128,6 +130,12 @@ try {
     await shareButton.first().click();
     const dialog = ownerPage.getByRole('dialog');
     await dialog.getByRole('heading',{name:'Share room',exact:true}).waitFor();
+    await dialog.getByText(/New Free rooms close after 48 hours/).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Custom',exact:true}).count(),0);
+    await dialog.getByRole('button',{name:'New code',exact:true}).click();
+    assert.equal(await dialog.getByRole('textbox',{name:'New code',exact:true}).count(),0);
+    await dialog.getByRole('button',{name:'Generate new room code',exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
     for (const viewport of [{width:1440,height:1000},{width:390,height:844},{width:320,height:568}]) {
       await ownerPage.setViewportSize(viewport);
       const bounded = await dialog.evaluate(element => {
@@ -262,6 +270,37 @@ try {
     assert.equal(await reader.getByRole('button',{name:'Create note',exact:true}).count(),0);
     await reader.screenshot({caret:'initial',path:'internal/browser-smoke/read-only-delivery.png'});
   });
+  await check('Pro Share controls save a deadline, chosen numeric code, and readable URL', async () => {
+    const dialog = senderPage.getByRole('dialog',{name:'Share room'});
+    const openShare = async () => {
+      if (!await dialog.isVisible()) {
+        await senderPage.getByRole('button',{name:'Share room',exact:true}).filter({visible:true}).first().click();
+      }
+      await dialog.waitFor();
+    };
+    await openShare();
+    await dialog.getByRole('button',{name:'24 hours',exact:true}).click();
+    await dialog.getByRole('button',{name:'Apply',exact:true}).click();
+    await poll(async () => {
+      const {expires_at} = await queryRow('select expires_at from public.spaces where id=$1',[proRoom.id]);
+      return Math.abs(expires_at.getTime()-Date.now()-86_400_000) < 30_000;
+    },'Pro deadline updated');
+    const {code} = await queryRow(`select lpad(n::text,4,'0') code from generate_series(1000,9999) n
+      where not exists (select from woff_private.room_code_history where slug=lpad(n::text,4,'0')) limit 1`);
+    await dialog.getByRole('button',{name:'Change',exact:true}).click();
+    await dialog.getByRole('textbox',{name:'New code',exact:true}).fill(code);
+    await dialog.getByRole('button',{name:'Save',exact:true}).click();
+    await senderPage.waitForURL(`${base}/${code}`);
+    await openShare();
+    await dialog.getByRole('button',{name:'Edit',exact:true}).click();
+    await dialog.getByRole('textbox',{name:'Room name',exact:true}).fill('Project handoff');
+    await dialog.getByRole('textbox',{name:'Room URL',exact:true}).fill('project-files');
+    await dialog.getByRole('button',{name:'Save room',exact:true}).click();
+    await senderPage.waitForURL(`${base}/project-files`);
+    proRoom = await queryRow('select * from public.spaces where id=$1',[proRoom.id]);
+    assert.equal(proRoom.slug,'project-files');
+    assert.equal(proRoom.name,'Project handoff');
+  });
   await check('dashboard search handles names, room codes, and no-match state',async()=>{
     await rpc(senderId,'select public.update_room_identity($1,$2,null) result',[proRoom.id,'Project handoff']);
     await senderPage.goto(`${base}/dashboard`);
@@ -287,6 +326,21 @@ try {
     await senderPage.screenshot({caret:'initial',path:'internal/browser-smoke/free-dashboard.png'});
     await senderPage.goto(`${base}/${proRoom.slug}`); await roomReady(senderPage);
     assert.equal((await queryRow('select retention_days from public.spaces where id=$1',[proRoom.id])).retention_days,7);
+  });
+  await check('signed-in Free room hides content when its deadline passes in an open tab', async () => {
+    await senderPage.clock.install();
+    await senderPage.goto(`${base}/new?template=project-handoff`);
+    await roomReady(senderPage);
+    const slug = new URL(senderPage.url()).pathname.slice(1);
+    const newest = await queryRow('select * from public.spaces where slug=$1',[slug]);
+    assert.equal(newest.creator_device_id,senderId);
+    assert.equal(newest.expiry_mode,'fixed');
+    assert.equal(newest.expires_at.getTime()-newest.created_at.getTime(),172_800_000);
+    await senderPage.clock.fastForward(172_800_000);
+    await senderPage.getByRole('heading',{name:'This room has expired',exact:true}).waitFor();
+    assert.equal(await senderPage.getByRole('textbox',{name:'Message',exact:true}).count(),0);
+    assert.equal(await senderPage.locator(`a[href^="/${slug}/"]`).count(),0);
+    await senderPage.clock.setFixedTime(Date.now());
   });
   await check('the migrated sender keeps their UUID and signing out stops data token issuance',async()=>{
     await senderPage.goto(`${base}/account`);

@@ -17,7 +17,8 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const included = [
-  ["A handoff with your name on it", "Choose your room name and URL, and add a welcome message."],
+  ["A handoff with your name on it", "Choose a room name, custom URL or four-digit code, and welcome message."],
+  ["Set the room’s deadline", "Choose when a room closes or leave it open."],
   ["Room for the next project too", "1 GiB across your rooms, with up to 10 active Pro handoffs."],
   ["Everything stays as you sent it", "Make a handoff read-only for recipients."],
   ["Less setup next time", "Save one room-settings template to reuse."],

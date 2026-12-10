@@ -11,6 +11,7 @@ import { LocalDateTime } from "@/components/local-date-time";
 import { CustomDateTimePicker } from "./custom-date-time-picker";
 import { RoomIdentityEditor } from "./room-identity-editor";
 import { isLegacyRoomSlug } from "@/lib/room-slug";
+import { roomExpiryTimestamp } from "@/lib/utils";
 
 type TimeChoice = "none" | "hour" | "day" | "week" | "custom";
 
@@ -45,6 +46,7 @@ export function RoomSharingControls({
   const customDateTriggerRef = useRef<HTMLButtonElement>(null);
   const customUrl = !isLegacyRoomSlug(space.slug);
   const canCustomize = isCreator && space.can_customize_identity === true;
+  const deadline = roomExpiryTimestamp(space);
   const noLimitActive = !space.expires_at && space.expiry_mode !== "inactivity";
 
   useEffect(() => {
@@ -128,7 +130,7 @@ export function RoomSharingControls({
         <div className="flex min-w-0 items-center justify-between gap-3">
           <span className={`${customUrl ? "min-w-0 break-all font-mono text-base font-semibold" : "font-mono text-[32px] font-medium leading-none tracking-[0.2em] sm:tracking-[0.26em]"} ${codeOpen ? "text-foreground" : "text-muted-foreground"}`}>{space.slug}</span>
           <div className="flex shrink-0 items-center gap-1">
-            {isCreator && <Button type="button" variant="ghost" size="sm" onClick={() => { setEditingCode(!editingCode); setEditingIdentity(false); setError(""); }} disabled={Boolean(busy)} aria-expanded={editingCode} aria-controls="room-code-editor" className="h-9 rounded-lg bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground">{editingCode ? "Cancel" : customUrl ? "Use code" : "Change"}</Button>}
+            {isCreator && <Button type="button" variant="ghost" size="sm" onClick={() => { setEditingCode(!editingCode); setEditingIdentity(false); setError(""); }} disabled={Boolean(busy)} aria-expanded={editingCode} aria-controls="room-code-editor" className="h-9 rounded-lg bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground">{editingCode ? "Cancel" : canCustomize && !customUrl ? "Change" : "New code"}</Button>}
             <Button
               type="button" variant="outline" size="icon" className="h-9 w-9 rounded-lg border-border/80 bg-white shadow-sm dark:bg-white/[0.04]" disabled={!codeOpen}
               aria-label={customUrl ? "Copy room address" : "Copy room code"}
@@ -147,7 +149,7 @@ export function RoomSharingControls({
           </div>
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">{codeOpen ? `Anyone with this ${customUrl ? "address" : "code"} can join.` : `${customUrl ? "Address" : "Code"} joining is off. Invitation links still work.`}</p>
-        {editingCode && (
+        {editingCode && canCustomize && (
           <form id="room-code-editor" onSubmit={(event) => { event.preventDefault(); void run("code", () => onRotateCode(newCode)); }} className="mt-4 space-y-2.5 border-t border-border/60 pt-4">
             <label htmlFor="new-room-code" className="text-xs font-medium">New code</label>
             <div className="flex gap-2">
@@ -158,16 +160,34 @@ export function RoomSharingControls({
             <p id="new-room-code-help" className="text-[11px] text-muted-foreground">4 digits. The old code stops working; members stay.</p>
           </form>
         )}
+        {editingCode && !canCustomize && (
+          <div id="room-code-editor" className="mt-4 space-y-2.5 border-t border-border/60 pt-4">
+            <p className="text-xs text-muted-foreground">Generate a random code to replace this room address. Existing members and invitation links keep working.</p>
+            <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void run("code", () => onRotateCode())}>
+              {busy === "code" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Generate new room code
+            </Button>
+          </div>
+        )}
       </section>
 
-      {isCreator && (
+      {isCreator && !canCustomize && (
+        <section className="space-y-2">
+          <h3 className="flex items-center gap-2 text-sm font-medium">
+            <Clock className="h-4 w-4 text-muted-foreground" />Time limit
+          </h3>
+          <p className="text-sm">
+            {deadline ? <>Room closes <LocalDateTime value={deadline} /></> : "No automatic closing"}
+          </p>
+          <p className="text-xs text-muted-foreground">New Free rooms close after 48 hours. Pro owners can change the time limit.</p>
+        </section>
+      )}
+      {canCustomize && (
         <section className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-medium">
               <Clock className="h-4 w-4 text-muted-foreground" />
               Time limit
             </span>
-            <span className="rounded-md bg-muted/60 px-2 py-1 text-[10px] font-medium text-muted-foreground">Optional</span>
           </div>
 
           {/* Active Limit Status Banner if set */}

@@ -40,7 +40,7 @@ export function PublicSharingPage({ workflow }: { workflow: PublicSharingWorkflo
         <div className={publicCardClass}>
           <h2 className="mb-4 text-xl font-bold">Before you share</h2>
           <p className="text-sm leading-7 text-muted-foreground">{workflow.boundary}</p>
-          <p className="mt-4 text-sm leading-7 text-muted-foreground">New rooms have no time limit. The owner can set a deadline in Share; check the room&apos;s top bar and keep a copy of anything you need.</p>
+          <p className="mt-4 text-sm leading-7 text-muted-foreground">Free rooms expire 48 hours after creation. Pro owners can choose a different deadline in Share. Check the room&apos;s top bar before sharing.</p>
         </div>
       </section>
       <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm font-semibold text-orange-600 dark:text-orange-400">

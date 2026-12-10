@@ -16,8 +16,11 @@ await admin.end();
 const db = new Client({ connectionString: base + database });
 await db.connect();
 let legacyBefore=[];
+let rolloutBefore;
+let rolloutAfter;
 const preMigrationSender = '00000000-0000-4000-8000-00000000ba01';
 const preMigrationGuest = '00000000-0000-4000-8000-00000000ba02';
+const migrationPro = '00000000-0000-4000-8000-00000000ba03';
 try {
   await db.query(await readFile('supabase/tests/platform-bootstrap.sql','utf8'));
   for (const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort()) {
@@ -45,11 +48,32 @@ try {
       await db.query(`insert into public.sender_entitlements(user_id,status,subscription_id,billing_test_mode)
         values ($1,'expired','420001',true)`, [preMigrationSender]);
     }
+    if (file.endsWith('_enforce_room_expiry_and_paid_controls.sql')) {
+      await db.query(`insert into auth.users(id,email,email_confirmed_at,is_anonymous)
+        values($1,'migration-pro@example.test',now(),false)`, [migrationPro]);
+      await db.query(`insert into public.sender_entitlements(user_id,plan,status,pro_until)
+        values($1,'pro','active',now()+interval '1 month')`, [migrationPro]);
+      await db.query(`insert into public.spaces(slug,creator_device_id,created_at,expires_at,expiry_mode)
+        values('9214',$1,now()-interval '7 days',null,'none'),
+          ('9215',$1,now()-interval '7 days',now()+interval '1 week','fixed'),
+          ('9216',$2,now()-interval '7 days',null,'none')`, [preMigrationSender, migrationPro]);
+      const { rows: [{ id }] } = await db.query("select id from public.spaces where slug='9214'");
+      const bound = (await db.query(`insert into public.room_invitations(space_id,token_hash,can_write,access_version,uses_room_expiry)
+        values($1,extensions.digest('migration-bound','sha256'),true,1,true) returning id`, [id])).rows[0];
+      await db.query(`insert into public.room_invitations(space_id,token_hash,can_write,access_version,expires_at)
+        values($1,extensions.digest('migration-separate','sha256'),true,1,now()+interval '1 hour')`, [id]);
+      await db.query("insert into public.space_members(space_id,user_id,display_name,invitation_id) values($1,$2,'Existing guest',$3)",
+        [id, preMigrationGuest, bound.id]);
+      rolloutBefore = (await db.query('select now() as time')).rows[0].time.getTime();
+    }
     // The embedded runtime lacks pg_net; the fixture's HTTP stub never performs
     // network I/O. Every other migration statement is executed unchanged.
     const sql = (await readFile(path.join('supabase/migrations',file),'utf8'))
       .replace(/create extension if not exists pg_net with schema extensions;/i,'-- pg_net fixture stub');
     try { await db.query(sql); } catch(error) { error.message = `${file}: ${error.message}`; throw error; }
+    if (file.endsWith('_enforce_room_expiry_and_paid_controls.sql')) {
+      rolloutAfter = (await db.query('select now() as time')).rows[0].time.getTime();
+    }
   }
   console.log('PASS all repository migrations compile on PostgreSQL');
   const owner='00000000-0000-4000-8000-000000000001';
@@ -93,19 +117,38 @@ try {
       assert.deepEqual(grants,{visible:false,can_read:false});
     }
   });
-  await check('migration preserves existing rooms, deadlines and closed or temporarily paired codes',async()=>{
+  await check('migration keeps earlier deadlines and existing code admission settings',async()=>{
     const after=(await db.query("select id,slug,expires_at,pairing_expires_at,code_enabled,expiry_mode from public.spaces where slug in ('9211','9212','9213') order by slug")).rows;
     assert.deepEqual(after.map(({code_enabled,expiry_mode,...original})=>original),legacyBefore);
     assert.deepEqual(after.map(row=>row.code_enabled),[false,true,true]);
-    assert.deepEqual(after.map(row=>row.expiry_mode),['inactivity','inactivity','inactivity']);
+    assert.deepEqual(after.map(row=>row.expiry_mode),['fixed','fixed','fixed']);
     const markers=(await db.query("select uses_room_expiry from public.room_invitations where space_id=$1 order by expires_at desc",[after[0].id])).rows;
     assert.deepEqual(markers.map(row=>row.uses_room_expiry),[true,false]);
     assert.equal((await db.query("select exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='spaces') ready")).rows[0].ready,true);
     const changed=await rpc(owner,'select public.set_room_access($1,true,null,false) result',[after[0].id]);
-    assert.equal(changed.expiry_mode,'inactivity');
+    assert.equal(changed.expiry_mode,'fixed');
     assert.equal(Date.parse(changed.expires_at),new Date(after[0].expires_at).getTime());
     // Return this isolated historical row to its original closed state.
     await rpc(owner,'select public.set_room_access($1,false,null,false) result',[after[0].id]);
+  });
+  await check('legacy Free rooms get a transition deadline and existing Pro rooms keep their settings', async () => {
+    const { rows: [unlimitedFree, longFree, paid] } = await db.query(`select id,slug,expires_at,expiry_mode
+      from public.spaces where slug in ('9214','9215','9216') order by slug`);
+    assert.equal(unlimitedFree.expiry_mode, 'fixed');
+    assert.equal(longFree.expiry_mode, 'fixed');
+    assert.equal(paid.expiry_mode, 'none');
+    assert.equal(paid.expires_at, null);
+    const deadline = unlimitedFree.expires_at.getTime();
+    assert.ok(deadline >= rolloutBefore + 172_800_000 && deadline <= rolloutAfter + 172_800_000);
+    assert.equal(longFree.expires_at.getTime(), deadline);
+    const { rows: [separate, bound] } = await db.query(`select i.expires_at,m.grant_expires_at,i.uses_room_expiry
+      from public.room_invitations i left join public.space_members m on m.invitation_id=i.id
+      where i.space_id=$1 order by i.uses_room_expiry`, [unlimitedFree.id]);
+    assert.equal(bound.expires_at.getTime(), deadline);
+    assert.equal(bound.grant_expires_at.getTime(), deadline);
+    assert.ok(separate.expires_at.getTime() < deadline);
+    assert.equal(separate.grant_expires_at, null);
+    await db.query('delete from public.sender_entitlements where user_id=$1',[migrationPro]);
   });
   const created=await rpc(owner,'select public.create_space($1) result',['Owner']);
   const room=created.space;
@@ -124,13 +167,20 @@ try {
     assert.equal(Number((await db.query('select count(*) from public.notes where slug=$1',[noteSlug])).rows[0].count),1);
     assert.equal((await db.query("select has_table_privilege('service_role','public.notes','TRUNCATE') allowed")).rows[0].allowed,true);
   });
-  await check('new rooms are open by code with no deadline',async()=>{
+  await check('guest and signed-in Free rooms get code joining and the same fixed 48-hour deadline',async()=>{
     assert.equal(room.code_enabled,true);
-    assert.equal(room.expires_at,null);
-    assert.equal(room.expiry_mode,'none');
+    assert.equal(room.expiry_mode,'fixed');
+    assert.equal(Date.parse(room.expires_at)-Date.parse(room.created_at),172_800_000);
+    const registered=await rpc(sender,'select public.create_space($1) result',['Free sender']);
+    assert.equal(registered.space.expiry_mode,'fixed');
+    assert.equal(Date.parse(registered.space.expires_at)-Date.parse(registered.space.created_at),172_800_000);
+    await assert.rejects(rpc(sender,"select public.set_room_access($1,true,now()+interval '4 days') result",[registered.space.id]),/Pro is required/);
+    await assert.rejects(rpc(sender,'select public.rotate_room_code($1,$2) result',
+      [registered.space.id, registered.space.slug === '0123' ? '0124' : '0123']),/Pro is required/);
     const joined=await rpc(guest,'select to_jsonb(public.join_space($1,$2)) result',[room.slug,'Guest']);
     assert.equal(joined.id,room.id);
-    assert.equal((await db.query('select expires_at from public.room_invitations where id=$1',[created.invitation_id])).rows[0].expires_at,null);
+    const { rows:[invite] }=await db.query('select expires_at from public.room_invitations where id=$1',[created.invitation_id]);
+    assert.equal(invite.expires_at.getTime(),Date.parse(room.expires_at));
   });
   await rpc(guest,'select to_jsonb(public.join_room_invitation($1,$2)) result',[created.invite_token,'Guest']);
   await check('invitation admits guest and snapshot declares effective write access',async()=>{
@@ -151,35 +201,17 @@ try {
     assert.equal(Number((await db.query('select count(*) from public.upload_intents where path=$1',[imagePath])).rows[0].count),0);
     assert.equal(Number((await db.query('select size from public.assets where bucket_key=$1',[imagePath])).rows[0].size),100);
   });
-  await check('rooms without a timer keep their links, notes and assets after seven inactive days',async()=>{
-    await db.query("update public.spaces set last_activity_at=now()-interval '7 days' where id=$1",[room.id]);
-    await as(guest,async c=>{
-      assert.equal((await c.query('select * from public.spaces where id=$1',[room.id])).rowCount,1);
-      assert.equal((await c.query('select * from public.assets where bucket_key=$1',[imagePath])).rowCount,1);
-      assert.equal((await c.query('select * from public.notes where slug=$1',[noteSlug])).rowCount,1);
-    });
-    assert.equal((await rpc(fresh,'select to_jsonb(public.join_room_invitation($1,$2)) result',[created.invite_token,'Seven days later'])).id,room.id);
-    // Remove only this fixture membership to retain later expired-room assertions.
-    await db.query('delete from public.space_members where space_id=$1 and user_id=$2',[room.id,fresh]);
-    assert.equal(Number((await db.query('select public.cleanup_expired_spaces() result')).rows[0].result),0);
-    const savedInactive=await rpc(owner,'select public.save_note_snapshot($1,$2,$3,$4,$5) result',
-      [noteSlug,'Image note','<p>Still editable after 7 days</p>',{type:'doc',content:[]},1]);
-    assert.equal(savedInactive.version,2);
-    await db.query('update public.notes set version=1 where slug=$1',[noteSlug]);
-    assert.equal((await db.query('select expires_at from public.spaces where id=$1',[room.id])).rows[0].expires_at,null);
-  });
-  await check('Free owners can set a fixed timer that content activity cannot extend',async()=>{
-    const fixed=await rpc(owner,'select public.set_room_access($1,true,now()+interval \'2 hours\') result',[room.id]);
-    assert.equal(fixed.expiry_mode,'fixed');
-    const deadline=Date.parse(fixed.expires_at);
+  await check('Free deadlines survive new messages and note edits, and only Pro owners can change them',async()=>{
+    const deadline=Date.parse(room.expires_at);
     await as(owner,c=>c.query("insert into public.entries(space_id,kind,text,created_by_device_id) values($1,'text','Timer fixture',$2)",[room.id,owner]));
     await as(owner,c=>c.query('update public.notes set updated_at=now() where slug=$1',[noteSlug]));
     assert.equal(new Date((await db.query('select expires_at from public.spaces where id=$1',[room.id])).rows[0].expires_at).getTime(),deadline);
     const invite=(await db.query('select expires_at from public.room_invitations where id=$1',[created.invitation_id])).rows[0];
     assert.equal(new Date(invite.expires_at).getTime(),deadline);
     await assert.rejects(rpc(guest,'select public.set_room_access($1,true,null) result',[room.id]),/owner required/);
-    await assert.rejects(rpc(owner,'select public.set_room_access($1,true,now()-interval \'1 second\') result',[room.id]),/future time/);
-    await assert.rejects(rpc(owner,"select public.set_room_access($1,true,'infinity') result",[room.id]),/future time/);
+    await assert.rejects(rpc(owner,'select public.set_room_access($1,true,null) result',[room.id]),/Pro is required/);
+    await assert.rejects(rpc(owner,"select public.set_room_access($1,false,now()+interval '2 hours') result",[room.id]),/Pro is required/);
+    assert.equal((await db.query('select code_enabled from public.spaces where id=$1',[room.id])).rows[0].code_enabled,true);
   });
   await check('code closure preserves the timer and existing members, reopening works immediately',async()=>{
     const before=(await db.query('select expires_at from public.spaces where id=$1',[room.id])).rows[0].expires_at;
@@ -192,16 +224,7 @@ try {
     const reopened=await rpc(owner,'select public.set_room_access($1,true,null,false) result',[room.id]);
     assert.equal(reopened.code_enabled,true);
   });
-  await check('removing a timer updates room-bound invitations without extending separately timed links',async()=>{
-    const separate=await rpc(owner,'select public.create_room_invitation($1,true,now()+interval \'1 hour\') result',[room.id]);
-    const removed=await rpc(owner,'select public.set_room_access($1,true,null) result',[room.id]);
-    assert.equal(removed.expires_at,null);
-    assert.equal(removed.expiry_mode,'none');
-    assert.equal((await db.query('select expires_at from public.room_invitations where id=$1',[created.invitation_id])).rows[0].expires_at,null);
-    assert.equal((await db.query('select grant_expires_at from public.space_members where space_id=$1 and user_id=$2',[room.id,guest])).rows[0].grant_expires_at,null);
-    assert.equal(new Date((await db.query('select expires_at from public.room_invitations where id=$1',[separate.id])).rows[0].expires_at).getTime(),Date.parse(separate.expires_at));
-  });
-  await check('owners rotate or choose exact room codes while room IDs, invitations and members stay intact',async()=>{
+  await check('Free owners can regenerate a random code while room IDs, invitations and members stay intact',async()=>{
     const previous=room.slug;
     await assert.rejects(rpc(guest,'select public.rotate_room_code($1,null) result',[room.id]),/owner required/);
     await assert.rejects(rpc(owner,'select public.rotate_room_code($1,$2) result',[room.id,'12345']),/four-digit/);
@@ -213,9 +236,9 @@ try {
     const fromInvite=await rpc(guest,'select to_jsonb(public.join_room_invitation($1,$2)) result',[created.invite_token,'Existing']);
     assert.equal(fromInvite.slug,rotated.slug);
     assert.equal((await db.query('select space_id from public.entries where id=$1',[note.entry_id])).rows[0].space_id,room.id);
-    // Reusing this room's own retired code is safe; another room cannot claim it.
-    const restored=await rpc(owner,'select public.rotate_room_code($1,$2) result',[room.id,previous]);
-    assert.equal(restored.slug,previous);
+    await assert.rejects(rpc(owner,'select public.rotate_room_code($1,$2) result',[room.id,previous]),/Pro is required/);
+    await assert.rejects(rpc(owner,'select public.rotate_room_code($1,$2) result',[room.id,'my-free-room']),/Pro is required/);
+    room.slug=rotated.slug;
     const privatePrivileges=(await db.query("select has_table_privilege('authenticated','woff_private.room_code_history','select') readable,has_function_privilege('anon','public.set_room_access(uuid,boolean,timestamptz,boolean)','execute') access_rpc,has_function_privilege('anon','public.rotate_room_code(uuid,text)','execute') code_rpc")).rows[0];
     assert.deepEqual(privatePrivileges,{readable:false,access_rpc:false,code_rpc:false});
   });
@@ -352,11 +375,12 @@ try {
   });
   const quotaRoom=await rpc(owner,'select public.create_space($1) result',['Quota']);
   await check('active and retired codes cannot be taken by another room, including simultaneous owner requests',async()=>{
+    await db.query("update public.sender_entitlements set pro_until=now()+interval '1 month' where user_id=$1",[sender]);
+    const other=(await rpc(sender,'select public.create_space($1) result',['Second custom code room'])).space;
     const retired=(await db.query('select slug from woff_private.room_code_history where space_id=$1 and slug<>$2 limit 1',[room.id,room.slug])).rows[0].slug;
-    await assert.rejects(rpc(owner,'select public.rotate_room_code($1,$2) result',[quotaRoom.space.id,room.slug]),/already in use/);
-    await assert.rejects(rpc(owner,'select public.rotate_room_code($1,$2) result',[quotaRoom.space.id,retired]),/already in use/);
-    assert.equal((await db.query('select slug from public.spaces where id=$1',[quotaRoom.space.id])).rows[0].slug,quotaRoom.space.slug);
-    const other=legacyBefore[1];
+    await assert.rejects(rpc(sender,'select public.rotate_room_code($1,$2) result',[other.id,room.slug]),/already in use/);
+    await assert.rejects(rpc(sender,'select public.rotate_room_code($1,$2) result',[other.id,retired]),/already in use/);
+    assert.equal((await db.query('select slug from public.spaces where id=$1',[other.id])).rows[0].slug,other.slug);
     const candidate=(await db.query(`select lpad(code::text,4,'0') slug from generate_series(0,9999) code
       where not exists(select 1 from public.spaces where slug=lpad(code::text,4,'0'))
       and not exists(select 1 from woff_private.room_code_history where slug=lpad(code::text,4,'0')) limit 1`)).rows[0].slug;
@@ -364,7 +388,7 @@ try {
     const b=new Client({connectionString:base+database});
     await Promise.all([a.connect(),b.connect()]);
     try {
-      const results=await Promise.allSettled([quotaRoom.space.id,other.id].map((id,i)=>as(owner,async c=>(await c.query('select public.rotate_room_code($1,$2) result',[id,candidate])).rows[0].result,[a,b][i])));
+      const results=await Promise.allSettled([proRoom.space.id,other.id].map((id,i)=>as(sender,async c=>(await c.query('select public.rotate_room_code($1,$2) result',[id,candidate])).rows[0].result,[a,b][i])));
       assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
       assert.equal(results.filter(result=>result.status==='rejected' && /already in use/.test(result.reason.message)).length,1);
       assert.equal(Number((await db.query('select count(*) from public.spaces where slug=$1',[candidate])).rows[0].count),1);
@@ -630,6 +654,73 @@ try {
     assert.ok(cleaned>=1);
     assert.equal(Number((await db.query('select count(*) from public.spaces where id=$1',[room.id])).rows[0].count),0);
     assert.ok(Number((await db.query('select count(*) from public.deleted_spaces_queue where space_id=$1',[room.id])).rows[0].count)>=1);
+    assert.equal((await db.query('select id from public.notes where slug=$1',[noteSlug])).rowCount,0);
+    assert.equal((await db.query('select id from public.assets where bucket_key=$1',[imagePath])).rowCount,0);
+    assert.equal((await db.query('select id from public.deleted_storage_keys where bucket_key=$1',[imagePath])).rowCount,1);
+    assert.equal((await db.query('select path from public.upload_intents where space_id=$1',[room.id])).rowCount,0);
+    assert.equal(await service(async c=>(await c.query('select public.cleanup_expired_spaces() result')).rows[0].result),0);
+  });
+  await check('manual owner deletion cascades participant data and queues published and unfinished files', async () => {
+    const { space, invite_token } = await rpc(preMigrationGuest,'select public.create_space($1) result',['Manual delete']);
+    await rpc(sender,'select to_jsonb(public.join_room_invitation($1,$2)) result',[invite_token,'Participant']);
+    const publishedPath = space.id + '/published';
+    const unfinishedPath = space.id + '/nested/unfinished';
+    for (const filePath of [publishedPath, unfinishedPath]) {
+      assert.equal(await rpc(sender,'select public.reserve_upload($1,$2,$3,$4) result',[space.id,filePath,16,'text/plain']),true);
+      await db.query("insert into storage.objects(bucket_id,name,owner_id,metadata) values('files',$1,$2,$3)",[filePath,sender,{size:16}]);
+    }
+    const entry = await rpc(sender,'select to_jsonb(public.create_file_entry($1,$2,$3)) result',
+      [space.id,JSON.stringify([{path:publishedPath,size:16,type:'text/plain',name:'test.txt'}]),'files']);
+    assert.equal((await as(sender,c=>c.query('delete from public.spaces where id=$1 returning id',[space.id]))).rowCount,0);
+    assert.equal((await as(preMigrationGuest,c=>c.query('delete from public.spaces where id=$1 returning id',[space.id]))).rowCount,1);
+    for (const table of ['entries','room_invitations','space_members','upload_intents']) {
+      assert.equal((await db.query(`select from public.${table} where space_id=$1`,[space.id])).rowCount,0,table);
+    }
+    assert.equal((await db.query('select from public.assets where entry_id=$1',[entry.id])).rowCount,0);
+    assert.equal((await db.query('select from public.deleted_spaces_queue where space_id=$1',[space.id])).rowCount,1);
+    assert.equal((await db.query('select from public.deleted_storage_keys where bucket_key=$1',[publishedPath])).rowCount,1);
+    // Storage owns physical deletion. The room prefix queue also covers the unpublished object.
+    assert.equal((await db.query('select from storage.objects where name=$1',[unfinishedPath])).rowCount,1);
+  });
+  await check('expiry of an unused reservation transfers its path to the durable object queue exactly once', async () => {
+    const { space } = await rpc(preMigrationGuest,'select public.create_space($1) result',['Abandoned uploads']);
+    const filePath = space.id + '/abandoned';
+    await rpc(preMigrationGuest,'select public.reserve_upload($1,$2,$3,$4) result',[space.id,filePath,16,'text/plain']);
+    await db.query("insert into storage.objects(bucket_id,name,owner_id,metadata) values('files',$1,$2,$3)",[filePath,preMigrationGuest,{size:16}]);
+    await db.query('update public.upload_intents set expires_at=now() where path=$1',[filePath]);
+    await assert.rejects(as(owner,c=>c.query('select public.queue_expired_uploads()')),/permission denied/);
+    const sweep = () => service(async c=>(await c.query('select public.queue_expired_uploads() result')).rows[0].result);
+    assert.equal(await sweep(),1);
+    assert.equal(await sweep(),0);
+    assert.equal((await db.query('select from public.upload_intents where path=$1',[filePath])).rowCount,0);
+    assert.equal((await db.query('select from public.deleted_storage_keys where bucket_key=$1',[filePath])).rowCount,1);
+  });
+  await check('completed uploads and room deletion serialize so cleanup sees all committed objects', async () => {
+    const { space } = await rpc(preMigrationGuest,'select public.create_space($1) result',['In-flight upload']);
+    const filePath = space.id + '/in-flight';
+    await rpc(preMigrationGuest,'select public.reserve_upload($1,$2,$3,$4) result',[space.id,filePath,16,'text/plain']);
+    const storage = new Client({connectionString:base+database});
+    const deletion = new Client({connectionString:base+database});
+    await Promise.all([storage.connect(),deletion.connect()]);
+    try {
+      await storage.query('begin');
+      await storage.query("insert into storage.objects(bucket_id,name,owner_id,metadata) values('files',$1,$2,$3)",[filePath,preMigrationGuest,{size:16}]);
+      const { rows: [{ pid }] } = await deletion.query('select pg_backend_pid() pid');
+      const deleted = deletion.query('delete from public.spaces where id=$1', [space.id]);
+      let blocked = false;
+      for (let attempt=0; attempt<30 && !blocked; attempt++) {
+        blocked = (await db.query('select cardinality(pg_blocking_pids($1)) > 0 blocked',[pid])).rows[0].blocked;
+        if (!blocked) await new Promise(resolve => setTimeout(resolve,10));
+      }
+      await storage.query('commit');
+      assert.equal((await deleted).rowCount,1);
+      assert.equal(blocked,true);
+      assert.equal((await db.query('select from storage.objects where name=$1',[filePath])).rowCount,1);
+      assert.equal((await db.query('select from public.deleted_spaces_queue where space_id=$1',[space.id])).rowCount,1);
+    } finally {
+      await storage.query('rollback');
+      await Promise.all([storage.end(),deletion.end()]);
+    }
   });
   console.log(`${passed} database behavior checks passed`);
 } finally { await db.end(); }

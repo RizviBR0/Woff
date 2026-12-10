@@ -1377,7 +1377,7 @@ export function SenderDashboardClient({
               <strong className="text-foreground font-semibold [overflow-wrap:anywhere]">
                 {roomToDelete ? `${roomTableName(roomToDelete)} (${roomToDelete.slug})` : "this room"}
               </strong>
-              ? All uploaded files, media, and notes in this room will be permanently removed immediately.
+              ? Access ends immediately. Woff then permanently deletes the room’s files, media, and notes.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="mt-4 gap-2 sm:gap-0">
@@ -1443,7 +1443,7 @@ export function SenderDashboardClient({
               <strong className="text-foreground font-semibold">
                 {selectedIds.size} selected {selectedIds.size === 1 ? "room" : "rooms"}
               </strong>
-              ? All files, media, and notes across these rooms will be permanently erased.
+              ? Access ends immediately. Woff then permanently deletes the files, media, and notes in these rooms.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="mt-4 gap-2 sm:gap-0">

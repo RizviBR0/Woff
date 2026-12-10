@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 
 export default function PricingPage() {
   const config = getLaunchConfig();
-  const free = ["No signup for basic sharing or receiving", "Text, files, images, rich notes, and drawings", "50 MiB per file · 20 files per upload batch", "200 MiB per room · 400 MiB per signed-in owner", "Open room codes; choose an expiry when you want"];
-  const pro = ["Custom room names and URLs, such as woff.space/your-name", "Welcome instructions and read-only client delivery", "One saved room-settings template for repeat handoffs", "1 GiB per sender · up to 10 active Pro rooms", "Same 50 MiB file and 20-file batch limits"];
+  const free = ["No signup for basic sharing or receiving", "Rooms and files expire after 48 hours", "Text, files, images, rich notes, and drawings", "50 MiB per file · 20 files per upload batch", "200 MiB per room · 400 MiB per signed-in owner"];
+  const pro = ["Custom room deadlines, with an option to leave a room open", "Custom room names, URLs, and four-digit codes", "Welcome instructions and read-only client delivery", "One saved room-settings template for repeat handoffs", "1 GiB per sender · up to 10 active Pro rooms", "Same 50 MiB file and 20-file batch limits"];
   return <PublicPageShell eyebrow="Free sharing, optional sender tools" title="Simple plans for" accent="a clear handoff" description="Keep quick sharing free. The Pro pilot is for people who repeatedly deliver project files and instructions to clients.">
     {!config.checkoutEnabled ? <p className="mb-8 rounded-2xl border border-orange-500/25 bg-orange-500/5 p-5 text-center text-sm leading-7"><strong>Pro checkout is not open.</strong> The features and allowances below describe the planned monthly pilot. Try a free handoff or contact us to discuss your workflow.</p> : null}
     <div className="grid gap-6 md:grid-cols-2">
@@ -27,7 +27,7 @@ export default function PricingPage() {
     </div>
     <section className={`${publicCardClass} mt-8 space-y-5`}>
       <h2 className="text-xl font-bold">What stays simple</h2>
-      <p className="text-sm leading-7 text-muted-foreground">Recipients can open a shared delivery without subscribing. Room codes and optional deadlines are available on Free. Private notes belong to their creator. Keep your own copies; Woff is not a backup service. Stored files, note images, drawings, and pending uploads count toward the sender&apos;s allowance.</p>
+      <p className="text-sm leading-7 text-muted-foreground">Recipients can open a shared delivery without subscribing. Free rooms get a random four-digit code. When a room expires or its owner deletes it, Woff removes its files and notes. Stored files, note images, drawings, and pending uploads count toward the sender&apos;s allowance.</p>
       <p className="text-sm leading-7 text-muted-foreground">If checkout is available, review the amount and tax before confirming. Use your account&apos;s billing controls to manage renewal. Cancellation, payment failure, and expiry deadlines are explained in your account and the terms. No annual plan or lifetime storage is offered in this pilot.</p>
       <div className="flex flex-wrap gap-5 text-sm font-semibold text-orange-600 dark:text-orange-400"><Link href="/help">Sharing help</Link><Link href="/terms#billing">Billing terms</Link><Link href="/contact">Discuss the pilot</Link>{config.accountsEnabled ? <Link href="/sign-in">Sender sign-in</Link> : null}</div>
     </section>

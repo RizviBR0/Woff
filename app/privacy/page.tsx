@@ -65,12 +65,12 @@ export default function PrivacyPage() {
             </p>
             <ul className="list-disc pl-6 text-muted-foreground space-y-2">
               <li>
-                <strong>Room availability:</strong> {STANDARD_SPACE_RETENTION} A chosen deadline is fixed. Expired spaces become unavailable to open and their content is scheduled for permanent deletion.
+                <strong>Room availability</strong> — {STANDARD_SPACE_RETENTION} Expiry ends access. Woff then permanently removes the room’s files and notes from its database and storage.
               </li>
               <li><strong>Extension Uploads:</strong> {EXTENSION_FILE_RETENTION}</li>
               <li><strong>Pro Spaces:</strong> {PRO_SPACE_RETENTION}</li>
               <li>
-                <strong>Manual Deletion:</strong> A sender can delete their own messages; the room owner can delete the complete room. Content is scheduled for storage cleanup. Deleted content is not recoverable through an ownership key.
+                <strong>Manual deletion</strong> — Senders can delete their own messages. A room owner can delete the entire room and its files. Access ends immediately, and Woff queues the files for permanent removal.
               </li>
             </ul>
           </div>

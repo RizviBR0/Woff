@@ -4,7 +4,7 @@ import { PublicSharingPage } from "@/components/public-sharing-page";
 export const metadata: Metadata = {
   title: "Share Notes Online Without Login",
   description:
-    "Share notes and files instantly without signing up. Leave the room open or choose a time limit. Keep your own copy of notes and files you need.",
+    "Share notes and files instantly without signing up. Free rooms expire after 48 hours.",
   alternates: {
     canonical: "/share-notes-online-without-login",
   },

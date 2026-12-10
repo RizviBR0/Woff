@@ -937,7 +937,7 @@ const guideRevisions: Record<string, Partial<BlogPost>> = {
     faq: [
       { question: "Can someone else edit my note?", answer: "A note is edited by its creator. Sharing it does not turn it into a document that everyone can edit. Other room participants can send their own messages or notes." },
       { question: "Does a private note become shared when I send the room link?", answer: "No. Private notes are creator-only. To send a note to someone else, use a shared note and check the saved result before sharing its link." },
-      { question: "Can I keep the note forever?", answer: "New rooms have no time limit, but Woff is not a backup service. The owner can set a deadline or delete the room. Keep an export of any note you need later; older rooms may still use their original inactivity timer." },
+      { question: "Can I keep the note forever?", answer: "Free rooms expire after 48 hours. Pro owners can set a different deadline. Export any notes you want to keep." },
     ],
     cta: { href: "/new", label: "Create a note room" },
     content: [
@@ -959,7 +959,7 @@ const guideRevisions: Record<string, Partial<BlogPost>> = {
       "If the editor reports a conflict, use its recovery choices before replacing saved content. Keep a copy of your draft when a connection is unreliable. The [help page](/help#notes) explains saving and ownership.",
       "## 5. Export the outcome before expiry",
       "Use a note export for a local Markdown or text copy. For a visual document, use **Print / PDF** and review the browser’s print preview, especially for images, page breaks, and non-Latin text.",
-      "New rooms have no time limit unless the owner sets one. A chosen deadline does not move when someone edits a note. Check the room's top bar and export anything you need before a deadline ends.",
+      "Free rooms expire 48 hours after creation. Editing a note leaves the deadline unchanged. Check the room's top bar and export anything you need before it closes.",
       "**CTA:** Create a room, write one clear note, and share its saved link.",
     ],
   },
@@ -980,7 +980,7 @@ const guideRevisions: Record<string, Partial<BlogPost>> = {
       "Wait for the entry to appear as sent. If the app shows a connection or upload error, resolve it before leaving the first device.",
       "## 2. Open the full invitation on your second device",
       "Use the room’s invitation control to copy the full link. Send it to yourself through a channel you already use, or display the invitation QR code and scan it with your phone’s camera or Woff’s scanner.",
-      "Share the invitation link or the room code. New room codes are open by default. The owner can change the code, close code joining, or add a time limit from Share.",
+      "Share the invitation link or the room code. New room codes are open by default. Owners can generate a new code or close code joining in Share. Pro owners can also choose a custom code and deadline.",
       "Open the destination in a browser on the second device. Recipients do not need a Woff account. Keep the link private because it grants access to the room.",
       "## 3. Copy into the app where you need it",
       "Use the text entry’s copy action, or select the text you need, then paste into your final destination. Check line breaks, punctuation, and URLs before publishing or sending.",
@@ -989,7 +989,7 @@ const guideRevisions: Record<string, Partial<BlogPost>> = {
       "Check that both devices opened the same full invitation and that the first entry was sent successfully. If a browser disconnected, refresh and inspect the saved room contents. An expired or revoked invitation needs a fresh link from the owner.",
       "For a private note, sharing the room does not grant another browser editing access. Move text as a room message or a shared note when the second device should read it; do not share a recovery key as a reading invitation.",
       "## Keep a copy of anything that matters",
-      "New rooms stay open without a time limit unless the owner sets a deadline. Check the room's top bar for its current time limit. A successful transfer should finish with the text saved in your final app or a local file.",
+      "Free rooms expire after 48 hours. Check the room's top bar for its deadline. Save the transferred text in your final app or a local file.",
       "See [help](/help#connection) for connection and recovery guidance, or the [sharing page](/share-text-between-devices) for another reusable example.",
       "**CTA:** Send a small piece of text and open its invitation on your other device.",
     ],
@@ -1019,7 +1019,7 @@ const guideRevisions: Record<string, Partial<BlogPost>> = {
       "Ask the reviewer to reply with the line or function name and the proposed change. Notes have one editing owner, so feedback belongs in a separate message or note. For changes to a repository, move the resulting patch into version control and review it there.",
       "Do not rely on a temporary room for a permanent bug history, automated tests, or an audit trail. Keep a local copy of useful explanations and use your issue tracker for the outcome.",
       "## Check access and expiry before handing off",
-      "Invitation links grant access and can be forwarded. New rooms have no time limit unless the owner chooses one. If a deadline is shown in the top bar, tell the recipient to download what they need before it ends.",
+      "Invitation links grant access and can be forwarded. Free rooms expire after 48 hours. Check the deadline in the top bar and ask the recipient to download what they need before the room closes.",
       "For a compact example of this workflow, see [share code snippets](/share-code-snippets-online). Read [help](/help#uploads) if an attachment fails.",
       "**CTA:** Share one minimal code example with the question beside it.",
     ],
@@ -1057,7 +1057,7 @@ const focusedHandoffPosts: BlogPost[] = [
       "Wait for all files to finish uploading, then copy the full room invitation and send it with one sentence explaining the review. A recipient can read the delivery without creating an account. An invitation grants access, so send it through the intended client conversation.",
       "If you need several people to edit the instructions together, use a collaborative document elsewhere. A Woff note has one editing owner. Feedback can arrive as messages or separate notes in the room.",
       "## Close the handoff with copies in the right places",
-      "Ask the client to download the final package and keep your own source archive. New rooms have no time limit by default. You can choose a deadline from Share on either Free or Pro; include the time actually shown in the room when sending a delivery.",
+      "Ask the client to download the final package and keep your own source archive. Free rooms expire after 48 hours, and Pro owners can choose a different deadline in Share. Include the displayed deadline when sending a delivery.",
       "Woff does not replace a signed acceptance record, a maintenance contract, deployment access management, or a permanent project repository. Keep the agreed outcome in the system where your business records live.",
       "See [pricing](/pricing) for the current availability of the monthly Pro pilot and [help](/help) for upload, export, and ownership details.",
       "**CTA:** Start a handoff and replace the template with one real project’s delivery instructions.",
@@ -1088,7 +1088,7 @@ const focusedHandoffPosts: BlogPost[] = [
       "Ask for a filename and a requested change. For a visual correction, a marked-up screenshot can show the exact area. A new annotated image preserves the original context and keeps the review focused.",
       "The delivery note has one editing owner. Recipients can send feedback in the room, but the note is not a shared editing canvas or a formal design approval system.",
       "## Archive the accepted version yourself",
-      "Save the final source files and agreed feedback in your usual archive. New rooms have no time limit unless the owner sets one. Downloading a file creates a copy that later link revocation cannot remove.",
+      "Save the final source files and agreed feedback in your usual archive. Free rooms expire after 48 hours. Downloaded files stay on the recipient’s device after the room closes.",
       "Check [pricing](/pricing) before expecting a paid retention feature. The [freelancer workflow](/for-freelancers) shows how to do a small delivery with the current free tools.",
       "**CTA:** Prepare one small design package with labelled files and a next action.",
     ],
@@ -1106,7 +1106,7 @@ const focusedHandoffPosts: BlogPost[] = [
     content: [
       "Temporary sharing is useful when the room is a bridge to the next step. It becomes risky when the room is the only place holding something you need later. Finish a handoff by putting durable information in a durable destination.",
       "## Check the deadline shown in the room",
-      "New Woff rooms have no time limit. The owner can add a deadline from Share, and activity does not extend it. Older rooms may still use their original inactivity timer. Use the time displayed in the room rather than assuming every invitation lasts the same length of time.",
+      "Free rooms expire 48 hours after creation. Pro owners can set a different deadline from Share. Activity leaves the deadline unchanged, and the room shows when it closes.",
       "Keep your own copy of an important delivery. Choose a room deadline that gives the recipient enough time, or leave it open without a deadline. Use your usual permanent storage for information that must remain accessible.",
       "## Save files and review the result",
       "Download each file you need. For a file batch, use its download-all action if available, then check that the archive opens and contains the expected filenames. Keep large source packages in the project folder where you normally archive them.",
@@ -1133,7 +1133,7 @@ const articleActions: Record<string, { href: string; label: string }> = {
 function appendCurrentLimits(blocks: string[]): string[] {
   const limitsSection = [
     "## Current sharing and retention limits",
-    "Share the enabled room code or a valid invitation link. Either can be forwarded. A note has one editing owner; private notes are creator-only. New rooms have no time limit unless the owner sets one. A chosen deadline is shown in the top bar and does not move with activity. Keep a local copy of anything you need later. See [help](/help) and [pricing](/pricing) for current limits and availability.",
+    "Share the enabled room code or a valid invitation link. Either can be forwarded. A note has one editing owner, and private notes are creator-only. Free rooms expire after 48 hours. Pro owners can choose another deadline in Share. Keep a local copy of anything you need later. See [help](/help) and [pricing](/pricing) for current limits and availability.",
   ];
   const lastIndex = blocks.length - 1;
   if (

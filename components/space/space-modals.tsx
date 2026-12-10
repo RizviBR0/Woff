@@ -267,8 +267,7 @@ export function SpaceModals({
               </div>
             </div>
             <DialogDescription className="text-sm text-foreground/80 pt-2 leading-relaxed">
-              Are you sure you want to delete this room? All notes, files, images,
-              and contents will be permanently removed.
+              Access ends immediately. Woff then permanently deletes the room’s files, images, and notes.
             </DialogDescription>
           </DialogHeader>
 

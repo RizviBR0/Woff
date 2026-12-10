@@ -144,8 +144,9 @@ export function SpaceContainer({
   currentDisplayName,
 }: SpaceContainerProps) {
   const router = useRouter();
-  const clientNow = useClientNow(30_000);
   const [space, setSpace] = useState(initialSpace);
+  const effectiveExpiry = roomExpiryTimestamp(space);
+  const clientNow = useClientNow(30_000, effectiveExpiry);
   const roomDetailsId = useId();
   const roomName = roomDisplayName(space);
   const pageTitle = roomPageTitle(space);
@@ -225,7 +226,6 @@ export function SpaceContainer({
   );
   const isPro = space.is_pro || false;
   const customRoomUrl = !isLegacyRoomSlug(space.slug);
-  const effectiveExpiry = roomExpiryTimestamp(space);
   const roomExpired = Boolean(
     effectiveExpiry && clientNow !== null && Date.parse(effectiveExpiry) <= clientNow,
   );
@@ -717,6 +717,18 @@ export function SpaceContainer({
     );
   };
 
+  if (roomExpired) {
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <div className="w-full max-w-sm space-y-4 text-center">
+          <h1 className="text-2xl font-semibold">This room has expired</h1>
+          <p className="text-sm text-muted-foreground">Its files and notes are no longer available.</p>
+          <Button asChild><Link href="/">Start sharing</Link></Button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background flex">
       {/* Desktop sidebar */}
@@ -853,7 +865,7 @@ export function SpaceContainer({
           </header>
 
           <div className="container mx-auto flex flex-1 flex-col px-4">
-            {(space.welcome_text || !canPost) && <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl rounded-xl border border-border/60 bg-muted/25 px-4 py-3">{space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}{!canPost && <p className={`${space.welcome_text ? "mt-2 " : ""}text-xs text-muted-foreground`}>{roomExpired ? "This room has closed." : "Read-only room"}</p>}</section>}
+            {(space.welcome_text || !canPost) && <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl rounded-xl border border-border/60 bg-muted/25 px-4 py-3">{space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}{!canPost && <p className={`${space.welcome_text ? "mt-2 " : ""}text-xs text-muted-foreground`}>Read-only room</p>}</section>}
             {(() => {
               const showCenteredComposer =
                 canPost && (!hasPosted || keepInitialComposerDuringUpload);

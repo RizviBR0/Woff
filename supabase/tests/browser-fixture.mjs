@@ -8,7 +8,7 @@ import { startFixtureTransport, FIXTURE_API, FIXTURE_ANON_KEY, FIXTURE_APP, FIXT
 const root = path.resolve('.');
 const app = path.join(root,'internal/browser-app');
 await mkdir(app,{recursive:true});
-for (const name of ['app','components','lib','public','middleware.ts','package.json','next.config.js','postcss.config.js','tailwind.config.js','tsconfig.json','next-env.d.ts']) {
+for (const name of ['app','components','lib','public','supabase/functions/_shared','middleware.ts','package.json','next.config.js','postcss.config.js','tailwind.config.js','tsconfig.json','next-env.d.ts']) {
   await cp(path.join(root,name),path.join(app,name),{recursive:true});
 }
 try { await stat(path.join(app,'node_modules')); } catch { await symlink(path.join(root,'node_modules'),path.join(app,'node_modules'),'junction'); }

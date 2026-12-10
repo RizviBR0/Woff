@@ -64,12 +64,6 @@ export async function GET(
     roomDeadline,
     entry.expires_at ? Date.parse(entry.expires_at) : Infinity,
   );
-  const seconds = Math.min(60, Math.floor((deadline - Date.now()) / 1000));
-  if (!Number.isFinite(seconds) || seconds < 1)
-    return NextResponse.json(
-      { error: "Not found" },
-      { status: 404, headers: PRIVATE_HEADERS },
-    );
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey)
@@ -106,7 +100,8 @@ export async function GET(
       }
     });
   const { data: info, error: infoError } = await storageAdmin.storage.from("files").info(objectPath);
-  if (infoError || !info)
+  const seconds = Math.min(60, Math.floor((deadline - Date.now()) / 1000));
+  if (infoError || !info || !Number.isFinite(seconds) || seconds < 1)
     return NextResponse.json(
       { error: "Not found" },
       { status: 404, headers: PRIVATE_HEADERS },
@@ -151,7 +146,7 @@ export async function GET(
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
   }
   const { data, error } = await storageAdmin.storage.from("files").createSignedUrl(objectPath, seconds);
-  if (error || !data?.signedUrl)
+  if (error || !data?.signedUrl || deadline <= Date.now())
     return NextResponse.json(
       { error: "Not found" },
       { status: 404, headers: PRIVATE_HEADERS },

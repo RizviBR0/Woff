@@ -23,7 +23,7 @@
 
 ## 📖 Overview
 
-**Woff Space** is an instant sharing platform. Create a room, add files, images, notes or code, and share its code or invitation link. New rooms have no time limit; owners can choose a deadline, change the code, close code joining, or revoke recipient access. Basic sharing and receiving work without signup. Optional verified sender accounts organize client handoffs; paid checkout stays gated until merchant, storage and hosting setup is complete.
+**Woff Space** is an instant sharing platform. Create a room, add files, images, notes or code, and share its code or invitation link. Free rooms expire 48 hours after creation for both guests and signed-in users. Pro owners can set a different deadline and choose their own room code or URL. Basic sharing and receiving work without signup.
 
 The Free release uses the existing production Supabase and Vercel projects. Email sign-in was enabled after real confirmation delivery, account conversion and browser-room transfer checks on October 4. The October 7 update includes refreshed sign-in/sign-up screens, a complete checkout interface, and simpler room access controls; its current verification and deployment status is recorded in [launch readiness](docs/launch-readiness.md). Follow [release steps](docs/release-steps.md), [Pro checkout setup](docs/pro-checkout-setup.md), and [local database verification](supabase/tests/README.md) for setup details and migration-history mapping. The owner explicitly omitted cloud staging and a backup for this release; live payments remain closed.
 
@@ -49,7 +49,8 @@ The Free release uses the existing production Supabase and Vercel projects. Emai
 ## ✨ Features
 
 - **Instant Spaces** — Create a shareable space in one click, no sign-up
-- **Room Sharing** — New rooms have open four-digit codes and no expiry; owners can change or disable code access, set a visible deadline, and revoke recipient access. Historical rooms keep their previous settings until their owner changes them.
+- **Room Sharing** — New rooms start with a random four-digit code. Owners can generate a new code, disable code joining, or revoke recipient access. Pro owners can choose a custom code, URL, and deadline.
+- **Room Cleanup** — Room expiry and manual deletion remove database records and queue physical file deletion through Supabase Storage. Supabase Cron checks the queues every minute and retries unfinished work.
 - **Multi-Content Support** — Share text, images, files, PDFs, and code snippets
 - **Rich Note Editor** — TipTap editor with Markdown shortcuts, versioned autosave, and offline drafts
 - **Resumable Uploads** — Real byte progress, cancellation, retry, and atomic multi-file publishing

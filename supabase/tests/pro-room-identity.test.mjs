@@ -236,9 +236,11 @@ try {
     assert.equal(opened.can_customize_identity, false);
     assert.equal(opened.code_enabled, false);
     assert.equal(opened.can_write, true);
+    assert.equal(opened.expires_at, before.expires_at);
     assert.equal((await rotate(pro, main.space.id, currentSlug)).slug, currentSlug);
     await assert.rejects(identity(pro, main.space.id, 'Downgraded rename', null), /Pro is required/);
     await assert.rejects(rotate(pro, main.space.id, 'new-custom-name'), /Pro is required/);
+    await assert.rejects(rpc(pro, 'select public.set_room_access($1,true,null) result', [main.space.id]), /Pro is required/);
     await rpc(pro, 'select public.set_room_access($1,true,null,false) result', [main.space.id]);
     assert.equal((await open(newcomer, currentSlug)).space.id, main.space.id);
     const numeric = await rotate(pro, main.space.id);
@@ -258,6 +260,7 @@ try {
     await db.query("update public.spaces set expires_at=now()-interval '1 second' where id=$1", [other.space.id]);
     await assert.rejects(identity(otherPro, other.space.id, 'Expired', 'expired-name'), /Room owner required/);
     await assert.rejects(rotate(otherPro, other.space.id, 'expired-name'), /Room owner required/);
+    await assert.rejects(rpc(otherPro, 'select public.set_room_access($1,true,null) result', [other.space.id]), /Room owner required/);
     assert.ok(Date.parse((await rawRoom(other.space.id)).expires_at) < Date.now());
   });
   await check('unauthenticated callers and direct table writes cannot bypass the RPC', async () => {
@@ -294,6 +297,27 @@ try {
     assert.ok(released.length >= 1);
     await db.query('delete from public.spaces where id=$1', [other.space.id]);
     assert.equal(Number((await db.query('select count(*) from woff_private.room_code_history where space_id=$1', [other.space.id])).rows[0].count), 0);
+  });
+  await check('a Pro owner can set and remove a deadline while independently timed links are preserved', async () => {
+    const { space, invitation_id, invite_token } = await rpc(otherPro,'select public.create_space($1) result',['Custom time limit']);
+    await rpc(guest,'select to_jsonb(public.join_room_invitation($1,$2)) result',[invite_token,'Recipient']);
+    const separate = await rpc(otherPro,"select public.create_room_invitation($1,true,now()+interval '1 hour') result",[space.id]);
+    await assert.rejects(rpc(otherPro,"select public.set_room_access($1,true,now()-interval '1 second') result",[space.id]),/future time/);
+    await assert.rejects(rpc(otherPro,"select public.set_room_access($1,true,'infinity') result",[space.id]),/future time/);
+    const fixed = await rpc(otherPro,"select public.set_room_access($1,true,now()+interval '9 days') result",[space.id]);
+    assert.equal(fixed.expiry_mode,'fixed');
+    assert.equal(fixed.can_customize_identity,true);
+    const expiry = async () => (await db.query(`select i.expires_at,m.grant_expires_at
+      from public.room_invitations i left join public.space_members m on m.invitation_id=i.id
+      where i.id=$1`,[invitation_id])).rows[0];
+    assert.equal((await expiry()).expires_at.getTime(),Date.parse(fixed.expires_at));
+    assert.equal((await expiry()).grant_expires_at.getTime(),Date.parse(fixed.expires_at));
+    const removed = await rpc(otherPro,'select public.set_room_access($1,true,null) result',[space.id]);
+    assert.equal(removed.expiry_mode,'none');
+    assert.equal(removed.expires_at,null);
+    assert.deepEqual(await expiry(),{expires_at:null,grant_expires_at:null});
+    assert.equal((await db.query('select expires_at from public.room_invitations where id=$1',[separate.id])).rows[0].expires_at.getTime(),Date.parse(separate.expires_at));
+    assert.equal((await open(guest, space.slug)).space.id,space.id);
   });
   console.log(`${passed} Pro room identity behavior checks passed`);
 } finally { await db.end(); }

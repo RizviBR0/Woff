@@ -4,7 +4,7 @@ import { PublicSharingPage } from "@/components/public-sharing-page";
 export const metadata: Metadata = {
   title: "Share Code Snippets With Context",
   description:
-    "Share code snippets and quick notes through a Woff room. No sign-up required. Choose an optional time limit and save a copy outside Woff to keep your work.",
+    "Share code snippets and quick notes through a Woff room. Free rooms expire after 48 hours. No sign-up required.",
   alternates: {
     canonical: "/share-code-snippets-online",
   },

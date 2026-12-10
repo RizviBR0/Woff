@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { standaloneNoteHtml, readNoteImage } from '../lib/portable-note.ts';
 import { getLaunchConfig } from '../lib/launch-config.ts';
 import { rememberSpaceOwnership, rememberSpaceInvitation, readSpaceInvitation, readSpaceRecoveryKey } from '../lib/space-recovery.ts';
-import { cleanupRoomQueue, removeRoomStoragePrefix } from '../lib/storage-cleanup.ts';
+import { cleanupExpiredContent, cleanupRoomQueue, removeRoomStoragePrefix } from '../supabase/functions/_shared/storage-cleanup.ts';
 import { canUseBoundedStorageRedirect } from '../lib/storage-cache.ts';
 
 // Load production TypeScript with its actual shared slug validator. The app's
@@ -217,4 +217,55 @@ test('cleanup rejects broad/escaped prefixes and success-shaped Storage no-ops',
   assert.equal(storage.removals.length,0);
   const noop = {...storage,list:async()=>({data:[{name:'still-present.txt',id:'file'}],error:null}),remove:async()=>({error:null})};
   await assert.rejects(removeRoomStoragePrefix(noop,cleanupRoom),/did not advance/);
+});
+
+test('scheduled cleanup retries both queues independently and keeps unrelated room files', async () => {
+  let failRoom = true;
+  let failKey = true;
+  const unfinished = `${cleanupRoom}/nested/unfinished`;
+  const legacy = 'legacy/attachment';
+  const unrelated = `${otherCleanupRoom}/keep.txt`;
+  const storage = fixtureStorage([unfinished,legacy,unrelated], key =>
+    (failRoom && key === unfinished) || (failKey && key === legacy));
+  const queues = {
+    deleted_spaces_queue: [{ id: 10, space_id: cleanupRoom }],
+    deleted_storage_keys: [{ id: 20, bucket_key: legacy }],
+  };
+  const calls = [];
+  const admin = {
+    storage: { from: () => storage },
+    async rpc(name) {
+      calls.push(name);
+      return { data: 0, error: null };
+    },
+    from(table) {
+      return {
+        select: () => ({ order: () => ({ limit: async () => ({ data: queues[table], error: null }) }) }),
+        delete: () => ({
+          in: async (_, ids) => {
+            queues[table] = queues[table].filter(row => !ids.includes(row.id));
+            return { error: null };
+          },
+        }),
+      };
+    },
+  };
+  const first = await cleanupExpiredContent(admin);
+  assert.deepEqual(calls,['cleanup_expired_spaces','cleanup_expired_entries','queue_expired_uploads']);
+  assert.equal(first.failedRoomCount,1);
+  assert.equal(first.failedObjectCount,1);
+  assert.equal(first.failedOperationCount,2);
+  assert.equal(queues.deleted_spaces_queue.length,1);
+  assert.equal(queues.deleted_storage_keys.length,1);
+
+  failKey = false;
+  const second = await cleanupExpiredContent(admin);
+  assert.equal(second.deletedKeyCount,1);
+  assert.equal(queues.deleted_spaces_queue.length,1);
+  assert.equal(queues.deleted_storage_keys.length,0);
+
+  failRoom = false;
+  assert.equal((await cleanupExpiredContent(admin)).failedOperationCount,0);
+  assert.deepEqual(queues.deleted_spaces_queue,[]);
+  assert.deepEqual([...storage.files],[unrelated]);
 });

@@ -2,10 +2,10 @@ export const SHARING_NOTICE =
   "Keep a copy of anything you need. Woff is for sharing, not backups.";
 
 export const STANDARD_SPACE_RETENTION =
-  "New rooms have no time limit. The owner can set or remove a deadline from Share. Older rooms may still have their original 48-hour inactivity timer until the owner changes it.";
+  "Free rooms expire 48 hours after creation, whether you share as a guest or sign in. Posting and downloading leave the deadline unchanged.";
 
 export const PRO_SPACE_RETENTION =
-  "Time limits are available on Free and Pro. A chosen deadline does not move when someone posts or downloads a file. Check the time shown in the room and keep your own copies.";
+  "Pro owners can choose a custom deadline or remove it from Share. The room shows the current deadline.";
 
 export const EXTENSION_FILE_RETENTION =
   "Chrome extension uploads expire 48 hours after upload, even if the room stays active or is Pro.";
@@ -18,12 +18,12 @@ export const SHARING_FAQS = [
   },
   {
     question: "How long are files available?",
-    answer: `${STANDARD_SPACE_RETENTION} ${EXTENSION_FILE_RETENTION} Keep your originals or download a copy; a room without a deadline is still not a backup.`,
+    answer: `${STANDARD_SPACE_RETENTION} ${PRO_SPACE_RETENTION} ${EXTENSION_FILE_RETENTION}`,
   },
   {
-    question: "What happens when a space expires?",
+    question: "What happens when a room expires or is deleted?",
     answer:
-      "The space is no longer available to open, and its content is scheduled for permanent deletion. Download files before expiry. A recovery key restores creator controls; it cannot restore deleted files or notes.",
+      "Access ends immediately. Woff then permanently removes the room’s files and notes from its database and storage. Download anything you need before the room closes.",
   },
   {
     question: "How do I keep my files?",

@@ -6,7 +6,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// New rooms have no deadline. Only legacy inactivity rooms use the old fallback.
+// Legacy inactivity rooms can lack a stored deadline.
 export function roomExpiryTimestamp(room: {
   expires_at?: string | null;
   expiry_mode?: "none" | "fixed" | "inactivity";

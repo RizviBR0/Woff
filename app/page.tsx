@@ -22,7 +22,7 @@ export default function HomePage() {
     name: "Woff",
     url: SITE_URL,
     description:
-      "Instant file sharing between devices or with other people. Share through a link, room code, or QR code, choose an optional time limit, and download a copy to keep.",
+      "Instant file sharing between devices or with other people. Share through a link, room code, or QR code. Free rooms expire after 48 hours.",
     applicationCategory: "ProductivityApplication",
     operatingSystem: "Any",
     offers: {

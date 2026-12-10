@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     template: "%s | Woff Space",
   },
   description:
-    "Share files instantly between devices or with anyone using a link, room code, or QR code. No sign-up. Choose a time limit or leave the room open. Keep your own copy.",
+    "Share files instantly between devices or with anyone using a link, room code, or QR code. Free rooms expire after 48 hours. No sign-up required.",
   keywords: [
     "file sharing",
     "note sharing",
@@ -64,7 +64,7 @@ export const metadata: Metadata = {
     siteName: "Woff Space",
     title: "Woff Space: Instant File Sharing Without Sign Up",
     description:
-      "Send files with a link, room code, or QR code. No sign-up required. Choose a time limit or leave the room open. Keep your own copy.",
+      "Send files with a link, room code, or QR code. Free rooms expire after 48 hours. No sign-up required.",
     images: [
       {
         url: `${SITE_URL}/og-image.png`,
@@ -80,7 +80,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Woff Space: Instant File Sharing Without Sign Up",
     description:
-      "Send files with a link, room code, or QR code. No sign-up required. Choose a time limit or leave the room open. Keep your own copy.",
+      "Send files with a link, room code, or QR code. Free rooms expire after 48 hours. No sign-up required.",
     images: [`${SITE_URL}/og-image.png`],
     creator: "@woffspace",
   },

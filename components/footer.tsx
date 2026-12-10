@@ -17,7 +17,7 @@ export function Footer() {
               <Logo width={110} height={34} className="w-24 h-auto" />
             </Link>
             <p className="text-sm text-zinc-500 dark:text-zinc-400/80 max-w-sm leading-relaxed">
-              Share files between devices or with anyone in seconds. No sign-up required. Choose a room time limit when you need one. Keep your own copy.
+              Share files between devices or with anyone in seconds. Free rooms expire after 48 hours. No sign-up required.
             </p>
             <div className="text-xs text-zinc-400 dark:text-zinc-500">
               © 2026 Woff Space. Instant file sharing.

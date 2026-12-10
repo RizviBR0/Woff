@@ -539,7 +539,7 @@ export default function HeroSection() {
             </div>
 
             <p className="hero-stagger-item mt-4 max-w-[460px] text-sm leading-relaxed text-zinc-600 dark:text-white/65" style={{ animationDelay: '280ms' }}>
-              No time limit by default. Keep your own copy.
+              Free rooms expire after 48 hours.
             </p>
 
             {/* Compact Feature Cards */}

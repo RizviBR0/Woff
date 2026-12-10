@@ -1,3 +1,8 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const ROOM_BATCH_SIZE = 25;
+const KEY_BATCH_SIZE = 200;
+
 type StorageError = { message: string } | null;
 type StorageItem = { name: string; id?: string | null };
 
@@ -100,4 +105,74 @@ export async function cleanupRoomQueue(
     }
   }
   return { results, failedCount };
+}
+
+/** Run the same cleanup from Supabase Cron and the website's fallback cron. */
+export async function cleanupExpiredContent(admin: SupabaseClient) {
+  const storage = admin.storage.from("files");
+  let failedOperationCount = 0;
+  async function attempt<T>(work: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await work();
+    } catch {
+      failedOperationCount++;
+      return fallback;
+    }
+  }
+
+  const expiredSpaceCount = await attempt(async () => {
+    const { data, error } = await admin.rpc("cleanup_expired_spaces");
+    if (error) throw error;
+    return Number(data ?? 0);
+  }, 0);
+  const expiredEntryCount = await attempt(async () => {
+    const { data, error } = await admin.rpc("cleanup_expired_entries");
+    if (error) throw error;
+    return Number(data ?? 0);
+  }, 0);
+  const queuedUploadCount = await attempt(async () => {
+    const { data, error } = await admin.rpc("queue_expired_uploads");
+    if (error) throw error;
+    return Number(data ?? 0);
+  }, 0);
+
+  const roomCleanup = await attempt(async () => {
+    const { data, error } = await admin.from("deleted_spaces_queue")
+      .select("id, space_id")
+      .order("id", { ascending: true })
+      .limit(ROOM_BATCH_SIZE);
+    if (error) throw error;
+    return cleanupRoomQueue(storage, data ?? [], async (ids) =>
+      await admin.from("deleted_spaces_queue").delete().in("id", ids)
+    );
+  }, { results: [], failedCount: 0 });
+  if (roomCleanup.failedCount) failedOperationCount++;
+
+  // These keys include independently expired assets, legacy paths and
+  // abandoned uploads. Supabase Storage removes the bytes and its own metadata.
+  let failedObjectCount = 0;
+  const deletedKeyCount = await attempt(async () => {
+    const { data, error } = await admin.from("deleted_storage_keys")
+      .select("id, bucket_key")
+      .order("id", { ascending: true })
+      .limit(KEY_BATCH_SIZE);
+    if (error) throw error;
+    if (!data?.length) return 0;
+
+    failedObjectCount = data.length;
+    const { error: removeError } = await storage.remove([...new Set(data.map((item) => item.bucket_key))]);
+    if (removeError) throw removeError;
+    const { error: clearError } = await admin.from("deleted_storage_keys")
+      .delete().in("id", data.map((item) => item.id));
+    if (clearError) throw clearError;
+    failedObjectCount = 0;
+    return data.length;
+  }, 0);
+
+  return {
+    expiredSpaceCount, expiredEntryCount, queuedUploadCount, deletedKeyCount,
+    results: roomCleanup.results,
+    failedRoomCount: roomCleanup.failedCount,
+    failedObjectCount, failedOperationCount,
+  };
 }

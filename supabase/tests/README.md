@@ -35,6 +35,12 @@ paid entitlement, changes no storage budget, and enables no checkout flag.
 The follow-up `20261009062445_close_missing_checkout_configuration.sql` migration
 rejects checkout admission if the singleton configuration row is missing.
 
+The room expiry and cleanup migration is
+`20261210172425_enforce_room_expiry_and_paid_controls.sql`. Supabase runs the
+room expiry sweep and the Storage cleanup dispatcher every minute. A room delete
+queues both its Storage prefix and its registered assets. Both the Edge
+Function and the website fallback use the same queue worker.
+
 ## Reproduce the local checks
 
 The runner connects only to `127.0.0.1:55439`. It recreates the disposable
@@ -154,16 +160,22 @@ npm run test:unit
 ## Application contracts
 
 - `create_space(p_display_name)` retains `{space,recovery_key}` and adds
-  `invite_token`/`invitation_id`. New rooms have `code_enabled=true`,
-  `expiry_mode='none'` and `expires_at=null`. Historical rooms retain their former
-  code admission and expiry. `open_space` supplies `space.can_write`.
+  `invite_token`/`invitation_id`. New rooms have `code_enabled=true` and a
+  fixed deadline 48 hours after creation, including for guests. The initial
+  invitation follows that deadline. Existing Free rooms receive up to 48
+  hours from the change while retaining any earlier deadline and code setting.
 - `set_room_access(space_id,code_enabled,expires_at,update_expiry=true)` accepts
-  an optional future deadline or NULL for no timer. Passing `update_expiry=false`
-  changes code admission while preserving the timer and inactivity/fixed mode.
+  a future deadline or NULL for no timer from an active Pro owner. Any owner can
+  pass `update_expiry=false` to change code admission while preserving the timer.
   Closing a code stops new code joins; existing members retain access.
-- `rotate_room_code(space_id,slug=null)` generates a new code or validates an
-  exact four-digit custom code. The UUID, existing members and invitations stay
-  intact. Retired codes remain reserved privately until their room is deleted.
+- `rotate_room_code(space_id,slug=null)` generates a new random code for any
+  owner. An active Pro owner can select a four-digit code or URL slug. The UUID,
+  existing members and invitations stay intact. Retired codes remain reserved
+  privately until their room is deleted.
+- Expiry blocks reads and writes at the deadline. Cron deletes expired room rows
+  every minute. Room deletion cascades to entries, notes, asset rows, invitations
+  and upload reservations, then the Storage cleanup job removes the queued
+  files and retries any failed deletions. Manual deletion uses the same queues.
 - `create_room_invitation(space_id,can_write,expires_at)` and
   `rotate_room_access(space_id)` return `{id,token,expires_at,access_version}`.
   The database stores only a token hash. Rotation invalidates existing recipient
