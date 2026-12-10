@@ -4,9 +4,6 @@ import { createHmac } from "node:crypto";
 import {
   safeReturnPath,
   isVerifiedSender,
-  hasOwnedRooms,
-  requiresAccountTransfer,
-  stageCookieWrites,
 } from "../lib/account-helpers.ts";
 import {
   verifyWebhookSignature,
@@ -92,89 +89,22 @@ test("privileged sender requires confirmed email and a permanent user", () => {
   assert.equal(
     isVerifiedSender({
       email: "sender@example.invalid",
-      email_confirmed_at: "date",
-      is_anonymous: false,
+      emailVerified: true,
+      isAnonymous: false,
     }),
     true,
   );
   for (const user of [
     null,
-    { email: "sender@example.invalid", is_anonymous: false },
+    { email: "sender@example.invalid", isAnonymous: false },
     {
       email: "sender@example.invalid",
-      email_confirmed_at: "date",
-      is_anonymous: true,
+      emailVerified: true,
+      isAnonymous: true,
     },
-    { email: "sender@example.invalid", email_confirmed_at: "date" },
+    { emailVerified: true, isAnonymous: false },
   ])
     assert.equal(isVerifiedSender(user), false);
-});
-test("target session cookies remain staged until ownership succeeds; failure leaves guest intact", () => {
-  const browser = new Map([["auth", "guest-session"]]);
-  const stage = stageCookieWrites(
-    [...browser].map(([name, value]) => ({ name, value })),
-    (name, value) => browser.set(name, value),
-  );
-  stage.setAll([{ name: "auth", value: "verified-target", options: {} }]);
-  assert.equal(browser.get("auth"), "guest-session");
-  assert.equal(
-    stage.getAll().find((cookie) => cookie.name === "auth").value,
-    "verified-target",
-  );
-  stage.setAll([{ name: "auth", value: "refreshed-target", options: {} }]);
-  stage.commit();
-  assert.equal(browser.get("auth"), "refreshed-target");
-  const failed = stageCookieWrites(
-    [{ name: "auth", value: "guest-session" }],
-    () => assert.fail("Failed transfer must not commit"),
-  );
-  failed.setAll([{ name: "auth", value: "unmerged-target", options: {} }]);
-});
-test("cross-device account links preserve an unrelated room owner's guest cookies without transfer proof", () => {
-  const browser = new Map([["auth", "room-owner-session"]]);
-  const stage = stageCookieWrites(
-    [...browser].map(([name, value]) => ({ name, value })),
-    (name, value) => browser.set(name, value),
-  );
-  stage.setAll([{ name: "auth", value: "different-account", options: {} }]);
-  const source = {
-    sourceUserId: "room-owner",
-    targetUserId: "different-account",
-    sourceOwnsRooms: hasOwnedRooms({ data: [{ id: "owned-room" }], error: null }),
-    hasMergeTicket: false,
-  };
-  if (!requiresAccountTransfer(source)) stage.commit();
-  assert.equal(browser.get("auth"), "room-owner-session");
-  assert.equal(requiresAccountTransfer(source), true);
-  assert.equal(
-    requiresAccountTransfer({ ...source, targetUserId: "room-owner" }),
-    false,
-    "Email conversion of the original guest must keep working",
-  );
-  assert.equal(
-    requiresAccountTransfer({ ...source, sourceUserId: undefined, sourceOwnsRooms: false }),
-    false,
-    "An empty new browser can sign in",
-  );
-  assert.equal(
-    requiresAccountTransfer({ ...source, sourceOwnsRooms: false }),
-    false,
-    "A different guest with no owned rooms can sign in",
-  );
-  assert.equal(
-    requiresAccountTransfer({ ...source, hasMergeTicket: true }),
-    false,
-    "An initiating ticket can proceed to existing server-side redemption",
-  );
-});
-test("ownership lookup failures cannot be mistaken for an empty guest browser", () => {
-  assert.equal(hasOwnedRooms({ data: [], error: null }), false);
-  for (const result of [
-    { data: [], error: { message: "RLS query unavailable" } },
-    { data: null, error: null },
-    { data: {}, error: null },
-  ])
-    assert.throws(() => hasOwnedRooms(result), /Could not verify/);
 });
 test("HMAC verifies exact raw UTF-8 body; rejects mutation and malformed signatures", () => {
   const body = '{"message":"hello 🌍"}';

@@ -1,5 +1,5 @@
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://woff.space"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://woff-three.vercel.app"
 ).replace(/\/+$/, "");
 
 export function absoluteSocialImageUrl(imagePath?: string): string {

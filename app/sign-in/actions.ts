@@ -1,15 +1,15 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createServerSupabaseClient } from "@/lib/supabase";
+import { getAuth, authOrigin, googleAuthConfigured } from "@/lib/auth";
 import { getLaunchConfig } from "@/lib/launch-config";
 import { isVerifiedSender, safeReturnPath } from "@/lib/account-helpers";
-import {
-  AUTH_RETURN_COOKIE,
-  MERGE_COOKIE,
-  MERGE_PENDING_COOKIE,
-} from "@/lib/account";
+import { emailProviderConfigured } from "@/lib/auth/email";
+import { EMAIL_INTENT_COOKIE, EMAIL_LINK_SECONDS } from "@/lib/auth/email-link";
+import { requestWoffAuth } from "@/lib/auth/request";
+import { commitWoffCookies, readWoffSession } from "@/lib/auth/session";
 
 export type SignInState = { ok?: boolean; message?: string; email?: string };
 
@@ -18,160 +18,81 @@ export async function sendSignInEmail(
   form: FormData,
 ): Promise<SignInState> {
   const config = getLaunchConfig();
-  if (!config.accountsEnabled || !config.emailDeliveryVerified)
-    return {
-      message:
-        "Email sign-in is being prepared. Your current rooms still work in this browser.",
-    };
-  const email = String(form.get("email") || "")
-    .trim()
-    .toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  if (!config.accountsEnabled || !config.emailDeliveryVerified || !emailProviderConfigured())
+    return { message: "Email sign-in is being prepared. Your current rooms still work in this browser." };
+
+  const email = String(form.get("email") || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith("@guest.woff.invalid"))
     return { message: "Enter a valid email address." };
-  const mode = form.get("mode") === "existing" ? "existing" : "link";
+  const existing = form.get("mode") === "existing";
   const next = safeReturnPath(form.get("next"));
-  let origin = process.env.NEXT_PUBLIC_SITE_URL || "https://woff.space";
-  if (process.env.NODE_ENV !== "production") {
-    const requestHeaders = await headers();
-    const headerOrigin = requestHeaders.get("origin");
-    const rawHost = requestHeaders.get("x-forwarded-host") || requestHeaders.get("host");
-    const host = rawHost?.split(",")[0]?.trim();
-    const rawProto = requestHeaders.get("x-forwarded-proto");
-    const proto = rawProto?.split(",")[0]?.trim() === "https" ? "https" : "http";
-    const candidate = headerOrigin || (host ? `${proto}://${host}` : null);
-    if (candidate) {
-      try {
-        const parsed = new URL(candidate);
-        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-          origin = parsed.origin;
-        }
-      } catch {
-        // Fall back to configured origin when dev headers are malformed.
-      }
-    }
-  }
-  let callback: URL;
+  const success: SignInState = {
+    ok: true,
+    email,
+    message: existing
+      ? "If this email has an account, a sign-in link is on its way. Open it in this browser within 10 minutes."
+      : "Check your email for your confirmation link. Open it in this browser within 10 minutes to keep your rooms attached.",
+  };
+
   try {
-    callback = new URL("/auth/callback", origin);
+    const session = await readWoffSession();
+    if (isVerifiedSender(session?.user ?? null))
+      return { message: "You are already signed in. Open your account to continue." };
+
+    const nonce = randomBytes(24).toString("hex");
+    const auth = await getAuth().$context;
+    const account = await auth.internalAdapter.findUserByEmail(email);
+    if (existing && !isVerifiedSender(account?.user ?? null)) return success;
+
+    const response = await requestWoffAuth("/sign-in/magic-link", await headers(), {
+      email, callbackURL: next, metadata: { nonce, next },
+    });
+    if (response.status === 429) return { message: "Please wait before requesting another email." };
+    if (!response.ok) return { message: "Email could not be sent. Please try again later." };
+
+    (await cookies()).set(EMAIL_INTENT_COOKIE, nonce + "." + (session?.user.id ?? ""), {
+      httpOnly: true, sameSite: "lax", secure: authOrigin().startsWith("https:"),
+      path: "/", maxAge: EMAIL_LINK_SECONDS,
+    });
+    return success;
   } catch {
-    return { message: "Email sign-in is unavailable. Please try again later." };
-  }
-  callback.searchParams.set("next", next);
-  try {
-    const supabase = await createServerSupabaseClient();
-    let {
-      data: { user },
-      error: identityError,
-    } = await supabase.auth.getUser();
-    if (identityError && identityError.name !== "AuthSessionMissingError")
-      return {
-        message: "We could not verify this browser's session. Your rooms are still here. Please try again.",
-      };
-    if (isVerifiedSender(user))
-      return {
-        message: "You are already signed in. Open your account to continue.",
-      };
-    const jar = await cookies();
-    const rememberDestination = () =>
-      jar.set(AUTH_RETURN_COOKIE, next, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 3600,
-      });
-    if (mode === "existing") {
-      if (user) {
-        const { data: ticket, error } = await supabase.rpc(
-          "create_account_merge_ticket",
-        );
-        if (
-          error ||
-          typeof ticket !== "string" ||
-          !/^[a-f0-9]{64}$/.test(ticket)
-        )
-          return {
-            message:
-              "We could not protect your browser's rooms. Try again before switching accounts.",
-          };
-        jar.set(MERGE_COOKIE, ticket, {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
-          path: "/",
-          maxAge: 600,
-        });
-        jar.set(MERGE_PENDING_COOKIE, "existing", {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
-          path: "/",
-          maxAge: 3600,
-        });
-      }
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: callback.toString(),
-        },
-      });
-      if (error && error.status === 429)
-        return { message: "Please wait before requesting another email." };
-      if (error && error.status !== 400 && error.status !== 422)
-        return { message: "Email could not be sent. Please try again later." };
-      if (!error) rememberDestination();
-      return {
-        ok: true,
-        email,
-        message:
-          "If this email has an account, a sign-in link is on its way. Open it in this browser within 10 minutes to recover this browser's rooms.",
-      };
-    }
-    jar.delete({ name: MERGE_COOKIE, path: "/" });
-    jar.delete({ name: MERGE_PENDING_COOKIE, path: "/" });
-    if (!user) {
-      const { data, error } = await supabase.auth.signInAnonymously();
-      if (error || !data.user)
-        return {
-          message: "We could not prepare your account. Refresh and try again.",
-        };
-      user = data.user;
-    }
-    const { error } = await supabase.auth.updateUser(
-      { email },
-      { emailRedirectTo: callback.toString() },
-    );
-    if (error)
-      return {
-        message:
-          error.status === 429
-            ? "Please wait before requesting another email."
-            : typeof error.status === "number" && error.status >= 500
-              ? "Email could not be sent. Please try again later."
-              : "We could not link this email. If it already has an account, use the Sign in page. Your browser's rooms are still here.",
-      };
-    rememberDestination();
-    return {
-      ok: true,
-      email,
-      message:
-        "Check your email to verify your account. Open the link in this browser to keep your rooms attached.",
-    };
-  } catch {
-    return {
-      message:
-        "Email sign-in is unavailable. Your current rooms still work in this browser.",
-    };
+    return { message: "Email sign-in is unavailable. Your current rooms still work in this browser." };
   }
 }
 
-export async function signOutAccount() {
-  const supabase = await createServerSupabaseClient();
-  await supabase.auth.signOut({ scope: "local" });
-  const jar = await cookies();
-  jar.delete({ name: MERGE_COOKIE, path: "/" });
-  jar.delete({ name: MERGE_PENDING_COOKIE, path: "/" });
-  jar.delete({ name: AUTH_RETURN_COOKIE, path: "/" });
-  redirect("/sign-in");
+async function startGoogle(next: string, linkAccount: boolean) {
+  const session = await readWoffSession();
+  const verified = isVerifiedSender(session?.user ?? null);
+  if (!googleAuthConfigured() || !getLaunchConfig().accountsEnabled)
+    redirect("/sign-in?error=provider");
+  if (verified !== linkAccount) redirect(verified ? next : "/sign-in");
+
+  let destination: string | undefined;
+  try {
+    const result = await requestWoffAuth(linkAccount ? "/link-social" : "/sign-in/social", await headers(), {
+      provider: "google",
+      callbackURL: next,
+      errorCallbackURL: linkAccount ? "/account?notice=google-link-failed" : "/sign-in?error=provider",
+      disableRedirect: true,
+    });
+    if (result.ok) {
+      const { url } = await result.json();
+      const google = new URL(url);
+      if (google.origin === "https://accounts.google.com") {
+        await commitWoffCookies(result.headers.getSetCookie());
+        destination = google.href;
+      }
+    }
+  } catch {
+    // The browser retains its current account and guest identity.
+  }
+  redirect(destination ?? (linkAccount ? "/account?notice=google-link-failed" : "/sign-in?error=provider"));
+}
+
+export async function signInWithGoogle(form: FormData) {
+  return startGoogle(safeReturnPath(form.get("next")), false);
+}
+
+export async function linkGoogleAccount() {
+  return startGoogle("/account?notice=google-connected", true);
 }

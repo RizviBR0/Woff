@@ -60,6 +60,7 @@ function fixture(options = {}) {
     throw new Error(`Unexpected request ${path}`);
   };
   const billing = load("../lib/billing.ts", {
+    "@/lib/site-url": { SITE_URL: "https://woff.space" },
     "server-only": {},
     "@supabase/supabase-js": { createClient: () => admin },
     "@/lib/launch-config": { getLaunchConfig: () => ({ checkoutEnabled: options.enabled !== false }) },
@@ -184,7 +185,7 @@ test("checkout HTTP route rejects foreign origin and does not leak provider erro
 });
 
 test("payment-status API uses trusted account state, requires verification, and never caches", async () => {
-  const verified = { email: "sender@example.invalid", email_confirmed_at: "2026-10-06", is_anonymous: false };
+  const verified = { email: "sender@example.invalid", emailVerified: true, isAnonymous: false };
   for (const [context, status, expected] of [
     [{ available: true, user: null, account: null }, 401, null],
     [{ available: false, user: verified, account: null }, 503, null],

@@ -26,7 +26,7 @@ import {
   cancelUploadIntents,
   recordRoomEvent,
 } from "@/lib/actions";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { authorizeUpload, supabaseBrowser } from "@/lib/supabase-browser";
 import { formatBytes } from "@/lib/utils";
 import {
   extractVideoMetadataAndPoster,
@@ -317,7 +317,6 @@ export function Composer({
     async (
       file: File,
       intent: { path: string; bucket: string },
-      accessToken: string,
       uploadedByIndex: number[],
       index: number,
       onProgress: () => void,
@@ -362,10 +361,8 @@ export function Composer({
         const upload = new tus.Upload(file, {
           endpoint,
           retryDelays: [0, 3000, 5000, 10_000, 20_000],
-          headers: {
-            authorization: `Bearer ${accessToken}`,
-            apikey: apiKey,
-          },
+          headers: { apikey: apiKey },
+          onBeforeRequest: authorizeUpload,
           uploadDataDuringCreation: true,
           removeFingerprintOnSuccess: true,
           chunkSize: 6 * 1024 * 1024,
@@ -574,17 +571,14 @@ export function Composer({
             retainedIntents = undefined;
           }
         }
-        const [intents, authResult] = await Promise.all([
-          retainedIntents ? Promise.resolve(retainedIntents) : createUploadIntents(
-            spaceId,
-            files.map((file) => ({
-              name: file.name,
-              size: file.size,
-              type: resolveUploadMimeType(file.name, file.type),
-            })),
-          ),
-          supabaseBrowser.auth.getSession(),
-        ]);
+        const intents = retainedIntents ?? await createUploadIntents(
+          spaceId,
+          files.map((file) => ({
+            name: file.name,
+            size: file.size,
+            type: resolveUploadMimeType(file.name, file.type),
+          })),
+        );
         if (controller.signal.aborted) {
           await cancelUploadIntents(spaceId, intents.map((intent) => intent.path)).catch(() => undefined);
           return;
@@ -592,8 +586,6 @@ export function Composer({
         retainedBatchRef.current = { id: batchId, intents, uploaded };
         uploaded.forEach((item, index) => { if (item) uploadedByIndex[index] = files[index].size; });
         reportProgress();
-        const session = authResult.data.session;
-        if (!session) throw new Error("Your anonymous session expired. Refresh and retry.");
 
         const workerResults = await Promise.allSettled(
           Array.from({ length: Math.min(CONCURRENT_UPLOADS, files.length) }, async () => {
@@ -604,7 +596,6 @@ export function Composer({
               uploaded[index] = await uploadOne(
                 files[index],
                 intents[index],
-                session.access_token,
                 uploadedByIndex,
                 index,
                 reportProgress,

@@ -16,6 +16,8 @@ await admin.end();
 const db = new Client({ connectionString: base + database });
 await db.connect();
 let legacyBefore=[];
+const preMigrationSender = '00000000-0000-4000-8000-00000000ba01';
+const preMigrationGuest = '00000000-0000-4000-8000-00000000ba02';
 try {
   await db.query(await readFile('supabase/tests/platform-bootstrap.sql','utf8'));
   for (const file of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort()) {
@@ -36,6 +38,12 @@ try {
       await db.query(`grant truncate,references,trigger on table public.spaces,
         public.entries,public.notes,public.assets,public.space_members,
         public.upload_intents,public.content_reports to anon,authenticated,service_role`);
+    }
+    if (file.endsWith('_better_auth_identities.sql')) {
+      await db.query(`insert into auth.users(id,email,email_confirmed_at,is_anonymous) values
+        ($1,'legacy-sender@example.test',now(),false),($2,null,null,true)`, [preMigrationSender, preMigrationGuest]);
+      await db.query(`insert into public.sender_entitlements(user_id,status,subscription_id,billing_test_mode)
+        values ($1,'expired','420001',true)`, [preMigrationSender]);
     }
     // The embedded runtime lacks pg_net; the fixture's HTTP stub never performs
     // network I/O. Every other migration statement is executed unchanged.
@@ -67,6 +75,24 @@ try {
   }
   let passed=0;
   async function check(name, fn) { await fn(); passed++; console.log('PASS '+name); }
+  await check('Better Auth imports guest and sender UUIDs and preserves billing associations', async () => {
+    const users = (await db.query(`select id,email,"emailVerified","isAnonymous"
+      from woff_auth."user" where id in ($1,$2) order by id`, [preMigrationSender, preMigrationGuest])).rows;
+    assert.deepEqual(users, [
+      {id:preMigrationSender,email:'legacy-sender@example.test',emailVerified:true,isAnonymous:false},
+      {id:preMigrationGuest,email:preMigrationGuest+'@guest.woff.invalid',emailVerified:false,isAnonymous:true},
+    ]);
+    const entitlement = await db.query('select status,subscription_id from public.sender_entitlements where user_id=$1',[preMigrationSender]);
+    assert.deepEqual(entitlement.rows,[{status:'expired',subscription_id:'420001'}]);
+    const fk = await db.query(`select confrelid::regclass::text as target from pg_constraint
+      where conrelid='public.sender_entitlements'::regclass and conname='sender_entitlements_user_id_fkey'`);
+    assert.equal(fk.rows[0].target,'woff_auth."user"');
+    for (const role of ['anon','authenticated','service_role']) {
+      const { rows:[grants] } = await db.query(`select has_schema_privilege($1,'woff_auth','USAGE') as visible,
+        has_table_privilege($1,'woff_auth."user"','SELECT') as can_read`,[role]);
+      assert.deepEqual(grants,{visible:false,can_read:false});
+    }
+  });
   await check('migration preserves existing rooms, deadlines and closed or temporarily paired codes',async()=>{
     const after=(await db.query("select id,slug,expires_at,pairing_expires_at,code_enabled,expiry_mode from public.spaces where slug in ('9211','9212','9213') order by slug")).rows;
     assert.deepEqual(after.map(({code_enabled,expiry_mode,...original})=>original),legacyBefore);

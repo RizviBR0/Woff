@@ -10,7 +10,7 @@ import {
   createUploadIntents,
   cancelUploadIntents,
 } from "@/lib/actions";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { authorizeUpload } from "@/lib/supabase-browser";
 import {
   isSafeLegacyMediaUrl,
   parseLegacyPhotosText,
@@ -175,11 +175,8 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     let reservedPath: string | null = null;
 
     try {
-      const [intents, authResult] = await Promise.all([
-        createUploadIntents(entry.space_id, [
-          { name: file.name, size: file.size, type: file.type },
-        ]),
-        supabaseBrowser.auth.getSession(),
+      const intents = await createUploadIntents(entry.space_id, [
+        { name: file.name, size: file.size, type: file.type },
       ]);
 
       const intent = intents[0];
@@ -188,10 +185,6 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       }
       reservedPath = intent.path;
 
-      const session = authResult.data.session;
-      if (!session) {
-        throw new Error("Your anonymous session expired. Refresh and retry.");
-      }
 
       const parsedUrl = new URL(projectUrl);
       const projectId = parsedUrl.hostname.endsWith(".supabase.co")
@@ -206,10 +199,8 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
         const upload = new Upload(file, {
           endpoint: `${storageOrigin}/storage/v1/upload/resumable`,
           retryDelays: [0, 3000, 5000, 10_000],
-          headers: {
-            authorization: `Bearer ${session.access_token}`,
-            apikey: apiKey,
-          },
+          headers: { apikey: apiKey },
+          onBeforeRequest: authorizeUpload,
           uploadDataDuringCreation: true,
           removeFingerprintOnSuccess: true,
           chunkSize: 6 * 1024 * 1024,

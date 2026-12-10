@@ -1,66 +1,41 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
+import { createClient } from "@supabase/supabase-js";
+import { getAuth } from "@/lib/auth";
+import { bootstrapWoffSession } from "@/lib/auth/request";
+import { commitWoffCookies, readWoffSession } from "@/lib/auth/session";
 
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
-import { hasActiveSessionToken } from "@/lib/jwt";
-
-function getSupabaseConfig() {
+function supabaseForUser(userId: string | null) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase data access is not configured.");
 
-  if (!url || !anonKey) {
-    throw new Error("Supabase environment variables are not configured");
-  }
-
-  return { url, anonKey };
-}
-
-/**
- * Request-scoped Supabase client. Authentication is an invisible anonymous
- * Supabase session, so RLS can use auth.uid() without adding a login UI.
- */
-export async function createServerSupabaseClient() {
-  const cookieStore = await cookies();
-  const { url, anonKey } = getSupabaseConfig();
-
-  return createServerClient(url, anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
-          });
-        } catch {
-          // Server Components cannot write cookies. Middleware refreshes the
-          // session; Server Actions and Route Handlers can write them.
-        }
-      },
+  let token: Promise<string> | undefined;
+  return createClient(url, anonKey, {
+    accessToken: async () => {
+      if (!userId) return null;
+      token ??= getAuth().api.signJWT({
+        body: { payload: { sub: userId, role: "authenticated" } },
+      }).then(({ token }) => token);
+      return token;
     },
   });
 }
 
+export const createServerSupabaseClient = cache(async () => {
+  const session = await readWoffSession();
+  return supabaseForUser(session?.user.id ?? null);
+});
+
 export const requireAnonymousUser = cache(async () => {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-
-  let userId = hasActiveSessionToken(session?.access_token);
-
-  if (!userId) {
-    const { data, error: signInError } =
-      await supabase.auth.signInAnonymously();
-    if (signInError || !data.user) {
-      throw new Error(
-        "Unable to create an anonymous session. Refresh and try again.",
-      );
-    }
-    userId = data.user.id;
+  let session = await readWoffSession();
+  if (!session) {
+    // Direct server actions such as note creation can start from a public page.
+    const prepared = await bootstrapWoffSession(await headers(), true);
+    session = await getAuth().api.getSession({ headers: prepared.headers, query: { disableRefresh: true } });
+    await commitWoffCookies(prepared.setCookies);
   }
-
-  return { supabase, user: { id: userId } };
+  if (!session) throw new Error("Woff could not prepare your session. Refresh to try again.");
+  return { supabase: supabaseForUser(session.user.id), user: session.user };
 });

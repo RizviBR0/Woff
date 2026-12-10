@@ -1,14 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
-import { cookies } from "next/headers";
 import { Check } from "lucide-react";
 import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { SignInForm } from "@/components/account/sign-in-form";
 import { Button } from "@/components/ui/button";
 import { getLaunchConfig } from "@/lib/launch-config";
-import { AUTH_RETURN_COOKIE } from "@/lib/account";
+import { googleAuthConfigured } from "@/lib/auth";
+import { emailProviderConfigured } from "@/lib/auth/email";
+import { readWoffSession } from "@/lib/auth/session";
+import { signInWithGoogle } from "@/app/sign-in/actions";
 import { isVerifiedSender, safeReturnPath } from "@/lib/account-helpers";
-import { createServerSupabaseClient } from "@/lib/supabase";
 import styles from "./auth.module.css";
 
 const errors: Record<string, string> = {
@@ -16,6 +17,7 @@ const errors: Record<string, string> = {
   "transfer-expired": "Your room transfer link expired. Request a new sign-in link in this browser to keep your rooms together.",
   "transfer-failed": "We could not transfer your rooms. Your current session was kept. Request a fresh link and try again.",
   "account-unavailable": "We could not prepare your account just now. Your current session was kept. Please try again later.",
+  provider: "Google sign-in could not be completed. If you already have a Woff account, use email to sign in and connect Google in your account settings.",
 };
 
 export async function AuthPage({ mode, params }: {
@@ -32,13 +34,12 @@ export async function AuthPage({ mode, params }: {
       ? errors[errorKey]
       : "That email link could not be completed. Request a new link and open it in this browser."
     : undefined;
-  const next = safeReturnPath(rawNext ?? (await cookies()).get(AUTH_RETURN_COOKIE)?.value);
+  const next = safeReturnPath(rawNext);
   let signedInEmail: string | undefined;
   if (config.accountsEnabled) {
     try {
-      const supabase = await createServerSupabaseClient();
-      const { data: { user }, error } = await supabase.auth.getUser();
-      if (!error && isVerifiedSender(user)) signedInEmail = user?.email;
+      const session = await readWoffSession();
+      if (session && isVerifiedSender(session.user)) signedInEmail = session.user.email;
     } catch { /* The form can explain a temporary account outage on submission. */ }
   }
   return (
@@ -79,7 +80,13 @@ export async function AuthPage({ mode, params }: {
               <h1 className={styles.heading}>{signingUp ? "Create an account" : "Sign in"}</h1>
               <p className={styles.description}>{signingUp ? "Bring your Woff rooms together." : "Sign in to your Woff account."}</p>
               {errorMessage && <p role="alert" className={styles.error}>{errorMessage}</p>}
-              <SignInForm mode={mode} next={next} enabled={config.accountsEnabled && config.emailDeliveryVerified} initialEmail={initialEmail} />
+              {config.accountsEnabled && googleAuthConfigured() && (
+                <form action={signInWithGoogle} className={styles.form}>
+                  <input type="hidden" name="next" value={next} />
+                  <Button variant="outline" type="submit" className={styles.submit}>Continue with Google</Button>
+                </form>
+              )}
+              <SignInForm mode={mode} next={next} enabled={config.accountsEnabled && config.emailDeliveryVerified && emailProviderConfigured()} initialEmail={initialEmail} />
             </>}
             <div className={styles.guestNote}><Link href="/">Keep sharing as a guest</Link></div>
           </div>

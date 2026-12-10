@@ -13,7 +13,7 @@ create schema vault;
 create schema net;
 create extension pgcrypto with schema extensions;
 create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz,
-  is_anonymous boolean not null default true);
+  is_anonymous boolean not null default true, created_at timestamptz not null default now());
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),
     nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub'),'')::uuid;

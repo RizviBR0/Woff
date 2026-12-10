@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { getLaunchConfig } from "@/lib/launch-config";
 import { requireVerifiedSender } from "@/lib/account";
+import { SITE_URL } from "@/lib/site-url";
 import {
   checkoutBinding,
   parseSubscriptionSnapshot,
@@ -116,7 +117,7 @@ export async function createSenderCheckout() {
   if (reservation.checkout_url)
     return safeProviderUrl(reservation.checkout_url);
   try {
-    const base = process.env.NEXT_PUBLIC_SITE_URL || "https://woff.space";
+    const base = SITE_URL;
     const redirectUrl = new URL(
       "/checkout/complete",
       base,

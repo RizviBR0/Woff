@@ -1,25 +1,49 @@
 "use client";
 
-import { createBrowserClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { parseJwtPayload } from "./jwt";
 
-let instance: SupabaseClient | null = null;
+let client: SupabaseClient | undefined;
+let cachedToken: { value: string; expiresAt: number } | undefined;
+let pendingToken: Promise<string | null> | undefined;
+
+export async function getBrowserDataToken() {
+  if (typeof window === "undefined") return null;
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 30000) return cachedToken.value;
+
+  pendingToken ??= fetch("/api/auth/token", { cache: "no-store", credentials: "same-origin" })
+    .then(async (response) => {
+      if (response.status === 401 || response.status === 403) return null;
+      if (!response.ok) throw new Error("Woff could not verify your session.");
+      const { token } = await response.json();
+      const expiry = typeof token === "string" ? parseJwtPayload(token)?.exp : undefined;
+      if (typeof expiry !== "number" || expiry * 1000 <= Date.now()) {
+        throw new Error("Woff could not verify your session.");
+      }
+      cachedToken = { value: token, expiresAt: expiry * 1000 };
+      return token as string;
+    })
+    .finally(() => { pendingToken = undefined; });
+  return pendingToken;
+}
+
+export async function authorizeUpload(request: { setHeader(name: string, value: string): void }) {
+  const token = await getBrowserDataToken();
+  if (!token) throw new Error("Your session expired. Refresh and retry.");
+  request.setHeader("Authorization", `Bearer ${token}`);
+}
 
 export function createClientSupabaseClient() {
-  if (instance) return instance;
-
+  if (client) return client;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase data access is not configured.");
 
-  if (!url || !anonKey) {
-    throw new Error("Supabase environment variables are not configured");
-  }
-
-  instance = createBrowserClient(url, anonKey, {
+  client = createClient(url, anonKey, {
+    accessToken: getBrowserDataToken,
     realtime: { params: { eventsPerSecond: 10 } },
   });
-
-  return instance;
+  return client;
 }
 
 export const supabaseBrowser = createClientSupabaseClient();

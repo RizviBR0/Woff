@@ -1,77 +1,164 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import vm from "node:vm";
 import ts from "typescript";
 import * as accountHelpers from "../lib/account-helpers.ts";
 
-const { authReturnPath, safeReturnPath } = accountHelpers;
+const site = "https://woff-three.vercel.app";
+const guest = { id: "guest", isAnonymous: true, emailVerified: false };
+const sender = { id: "sender", email: "sender@example.invalid", isAnonymous: false, emailVerified: true };
+const nonce = "a".repeat(48);
+const token = "b".repeat(32);
 
-// Exercise the real server functions with isolated adapters. These tests never
-// contact Supabase or deliver an email.
-function loadServerModule(path, adapters) {
+function loadModule(path, dependencies, globals = {}) {
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
-  const exported = {};
+  const exports = {};
   vm.runInNewContext(outputText, {
-    exports: exported,
+    exports,
     require(name) {
-      assert.ok(name in adapters, `Unexpected dependency: ${name}`);
-      return adapters[name];
+      assert.ok(name in dependencies, "Unexpected dependency: " + name);
+      return dependencies[name];
     },
-    URL,
-    process: { env: { NODE_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://woff.space" } },
+    URL, URLSearchParams, Buffer, Headers, Response, AbortSignal,
+    ...globals,
   });
-  return exported;
+  return exports;
 }
 
-function authFixture({ verified = false, sendError = null, mergeError = null, identityError = null, missingUser = false, initialCookies = [] } = {}) {
-  const jar = new Map(initialCookies.map((cookie) => [cookie.name, cookie]));
-  const cookieAdapter = {
-    get: (name) => jar.get(name),
-    set: (name, value, options) => jar.set(name, { name, value, ...options }),
-    delete: ({ name }) => jar.delete(name),
-  };
-  const user = verified
-    ? { id: "sender", email: "sender@example.invalid", email_confirmed_at: "2026-10-06", is_anonymous: false }
-    : { id: "guest", is_anonymous: true };
+const emailLink = loadModule("../lib/auth/email-link.ts", { "../account-helpers": accountHelpers });
+
+function loadEmailProvider(env, fetch) {
+  return loadModule("../lib/auth/email.ts", {
+    "../account-helpers": accountHelpers,
+    "./brevo-mcp": loadModule("../lib/auth/brevo-mcp.ts", {}, { fetch }),
+  }, { process: { env }, fetch });
+}
+
+test("Brevo sends a plain-text sign-in link on Woff's configured origin", async () => {
+  const providerCalls = [];
+  const { deliverMagicLink } = loadEmailProvider({
+    BREVO_API_KEY: "fixture-brevo-key",
+    BREVO_MCP_KEY: "fixture-mcp-key",
+    BREVO_SENDER_EMAIL: "woff-sender@example.test",
+  }, async (url, options) => {
+    providerCalls.push({ url, options });
+    return Response.json({ messageId: "fixture-message" }, { status: 201 });
+  });
+  await deliverMagicLink(site, { email: sender.email, token, metadata: { next: "/checkout", nonce } });
+  assert.equal(providerCalls.length, 1);
+  const { url, options } = providerCalls[0];
+  assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers["api-key"], "fixture-brevo-key");
+  assert.equal(options.redirect, "error");
+  const message = JSON.parse(options.body);
+  assert.deepEqual(message.sender, { name: "Woff", email: "woff-sender@example.test" });
+  assert.deepEqual(message.to, [{ email: sender.email }]);
+  const link = new URL(message.textContent.split("\n")[1]);
+  assert.equal(link.origin, site);
+  assert.equal(link.pathname, "/auth/link");
+  assert.equal(link.searchParams.get("token"), token);
+  assert.equal(link.searchParams.get("next"), "/checkout");
+  assert.equal(link.searchParams.get("intent"), nonce);
+});
+
+test("Brevo MCP sends once and requires a transactional email receipt", async () => {
+  for (const failure of [false, true]) {
+    const calls = [];
+    const { emailProviderConfigured, deliverMagicLink } = loadEmailProvider({
+      BREVO_MCP_KEY: "fixture-mcp-key",
+      BREVO_SENDER_EMAIL: "woff-sender@example.test",
+    }, async (url, { headers, body, redirect }) => {
+      assert.equal(url, "https://mcp.brevo.com/v1/brevo_transac_templates/mcp");
+      assert.equal(redirect, "error");
+      assert.equal(headers.get("Authorization"), "Bearer fixture-mcp-key");
+      assert.equal(headers.get("api-key"), null);
+      const request = JSON.parse(body);
+      calls.push(request.method);
+      assert.equal(request.jsonrpc, "2.0");
+
+      if (request.method === "initialize") {
+        return Response.json({ jsonrpc: "2.0", id: request.id, result: { protocolVersion: "2025-06-18" } }, {
+          headers: { "Mcp-Session-Id": "fixture-session" },
+        });
+      }
+
+      assert.equal(headers.get("MCP-Protocol-Version"), "2025-06-18");
+      assert.equal(headers.get("Mcp-Session-Id"), "fixture-session");
+      if (request.method === "notifications/initialized") return new Response(null, { status: 202 });
+
+      assert.equal(request.params.name, "send_transac_email");
+      assert.deepEqual(request.params.arguments.to, [{ email: sender.email }]);
+      assert.match(request.params.arguments.textContent, /https:\/\/woff-three\.vercel\.app\/auth\/link\?token=/);
+      const result = failure ? { isError: true } : {
+        content: [{ type: "text", text: JSON.stringify({ messageId: "fixture-message" }) }],
+      };
+      const data = JSON.stringify({ jsonrpc: "2.0", id: request.id, result });
+      return new Response(`: stream open\r\n\r\nevent: message\r\ndata: ${data}\r\n\r\n`, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    });
+
+    assert.equal(emailProviderConfigured(), true);
+    const delivery = deliverMagicLink(site, { email: sender.email, token });
+    if (failure) await assert.rejects(delivery, { message: "Sign-in email delivery failed." });
+    else await delivery;
+    assert.deepEqual(calls, ["initialize", "notifications/initialized", "tools/call"]);
+  }
+});
+
+function fixture({ user = guest, known = true, responder, google = true } = {}) {
+  const jar = new Map();
   const calls = [];
-  const supabase = {
-    auth: {
-      getUser: async () => ({ data: { user: missingUser ? null : user }, error: identityError }),
-      signInAnonymously: async () => { calls.push(["signInAnonymously"]); return { data: { user }, error: null }; },
-      signInWithOtp: async (args) => { calls.push(["signInWithOtp", args]); return { error: sendError }; },
-      updateUser: async (...args) => { calls.push(["updateUser", ...args]); return { error: sendError }; },
-      signOut: async (args) => { calls.push(["signOut", args]); return { error: null }; },
-    },
-    rpc: async (name) => {
-      calls.push([name]);
-      if (name === "create_account_merge_ticket") return { data: "a".repeat(64), error: null };
-      return { error: name === "redeem_account_merge_ticket" ? mergeError : null };
-    },
-  };
-  const adapters = {
-    "server-only": {},
+  let committedCookies = [];
+  const deps = {
+    "node:crypto": { randomBytes },
     "next/headers": {
-      cookies: async () => cookieAdapter,
       headers: async () => new Headers(),
+      cookies: async () => ({
+        get: name => jar.get(name),
+        set: (name, value, options) => jar.set(name, { value, options }),
+        delete: ({ name }) => jar.delete(name),
+      }),
     },
     "next/navigation": {
-      redirect(destination) { const error = new Error("redirect"); error.destination = destination; throw error; },
+      redirect(destination) { throw Object.assign(new Error("redirect"), { destination }); },
     },
-    "@supabase/ssr": {},
-    "@/lib/supabase": { createServerSupabaseClient: async () => supabase },
+    "@/lib/auth": {
+      authOrigin: () => site,
+      googleAuthConfigured: () => google,
+      getAuth: () => ({
+        $context: Promise.resolve({ internalAdapter: { findUserByEmail: async () => known ? { user: sender } : null } }),
+      }),
+    },
     "@/lib/launch-config": { getLaunchConfig: () => ({ accountsEnabled: true, emailDeliveryVerified: true }) },
     "@/lib/account-helpers": accountHelpers,
+    "@/lib/auth/email": { emailProviderConfigured: () => true },
+    "@/lib/auth/email-link": emailLink,
+    "@/lib/auth/session": {
+      readWoffSession: async () => user ? { user } : null,
+      commitWoffCookies: async (cookies) => { committedCookies = cookies; },
+    },
+    "@/lib/auth/request": {
+      requestWoffAuth: async (path, _headers, body) => {
+        calls.push({ path, body });
+        return responder ? responder(path) : new Response(null, { status: 200 });
+      },
+    },
   };
-  const account = loadServerModule("../lib/account.ts", adapters);
-  const actions = loadServerModule("../app/sign-in/actions.ts", { ...adapters, "@/lib/account": account });
-  return { account, actions, jar, calls, supabase };
+  return {
+    jar, calls, get committed() { return committedCookies; },
+    actions: loadModule("../app/sign-in/actions.ts", deps),
+    confirm: loadModule("../app/auth/confirm/actions.ts", deps).confirmEmailLink,
+  };
 }
 
-function signInForm(mode = "existing", next = "/checkout") {
+function signInForm(mode = "existing", next = "/checkout?plan=pro#summary") {
   const form = new FormData();
   form.set("email", "  Sender@Example.invalid  ");
   form.set("mode", mode);
@@ -79,160 +166,122 @@ function signInForm(mode = "existing", next = "/checkout") {
   return form;
 }
 
-test("email confirmation resumes checkout even when a custom template points to dashboard", () => {
-  assert.equal(authReturnPath("/checkout", "/dashboard"), "/checkout");
-  assert.equal(
-    authReturnPath("/checkout?plan=pro#summary", "/dashboard"),
-    "/checkout?plan=pro#summary",
-  );
+function stageLink(f, intent) {
+  f.jar.set(emailLink.EMAIL_LINK_COOKIE, {
+    value: Buffer.from(JSON.stringify({ token, nonce, next: "/checkout" })).toString("base64url"),
+  });
+  if (intent) f.jar.set(emailLink.EMAIL_INTENT_COOKIE, { value: intent });
+}
+
+const redirectedTo = (destination) => (error) => error.destination === destination;
+
+test("auth redirects accept only local app destinations", () => {
+  assert.equal(accountHelpers.safeReturnPath("/checkout?plan=pro#summary"), "/checkout?plan=pro#summary");
+  for (const path of [
+    "//example.invalid", "/%2f%2fexample.invalid", "/%5cexample.invalid", "/%zz",
+    "/auth/confirm", "/notes/../auth/callback", "/api/auth/token", "/" + "a".repeat(2048),
+  ]) assert.equal(accountHelpers.safeReturnPath(path), "/dashboard", path);
 });
 
-test("a new browser or an expired destination cookie uses the checked email destination", () => {
-  assert.equal(authReturnPath(undefined, "/account"), "/account");
-  assert.equal(authReturnPath("", "/checkout"), "/checkout");
-  assert.equal(authReturnPath(undefined, undefined), "/dashboard");
+test("email sign-in binds the verified request to the guest browser and keeps checkout as the destination", async () => {
+  const f = fixture();
+  const result = await f.actions.sendSignInEmail({}, signInForm());
+  assert.equal(result.ok, true);
+  assert.equal(result.email, sender.email);
+  assert.equal(f.calls[0].path, "/sign-in/magic-link");
+  assert.equal(f.calls[0].body.callbackURL, "/checkout?plan=pro#summary");
+  const intent = f.jar.get(emailLink.EMAIL_INTENT_COOKIE);
+  assert.equal(intent.value, f.calls[0].body.metadata.nonce + ".guest");
+  assert.equal(intent.options.httpOnly, true);
+  assert.equal(intent.options.secure, true);
 });
 
-test("neither the return cookie nor the email URL can redirect outside Woff", () => {
-  const unsafe = [
-    "https://evil.invalid/checkout",
-    "//evil.invalid/checkout",
-    "/\\evil.invalid",
-    "/%2F%2Fevil.invalid",
-    "/%5cevil.invalid",
-    "/%0d%0aLocation:https://evil.invalid",
-    "/%zz",
-    "/auth/confirm",
-    "/%61uth/confirm",
-    "/notes/../auth/callback",
-    "/notes/%2e%2e/auth/callback",
-  ];
-  for (const path of unsafe) {
-    assert.equal(authReturnPath(path, "/checkout"), "/checkout", path);
-    assert.equal(authReturnPath(undefined, path), "/dashboard", path);
-    assert.equal(authReturnPath(path, path), "/dashboard", path);
+test("existing-account mode returns the same public status for an unknown email", async () => {
+  const f = fixture({ known: false });
+  const sent = fixture();
+  assert.deepEqual(JSON.stringify(await f.actions.sendSignInEmail({}, signInForm())), JSON.stringify(await sent.actions.sendSignInEmail({}, signInForm())));
+  assert.equal(f.calls.length, 0);
+});
+
+test("failed email delivery leaves the current browser intent and session intact", async () => {
+  const f = fixture({ responder: () => new Response(null, { status: 429 }) });
+  f.jar.set(emailLink.EMAIL_INTENT_COOKIE, { value: "previous" });
+  const result = await f.actions.sendSignInEmail({}, signInForm());
+  assert.match(result.message, /wait/);
+  assert.equal(f.jar.get(emailLink.EMAIL_INTENT_COOKIE).value, "previous");
+  assert.equal(f.committed.length, 0);
+});
+
+test("an email link cannot replace an unrelated guest session", async () => {
+  const f = fixture();
+  stageLink(f, nonce + ".other-guest");
+  await assert.rejects(f.confirm(), redirectedTo("/sign-in?error=transfer-required"));
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.committed.length, 0);
+});
+
+test("a failed room transfer cannot publish the target session cookie", async () => {
+  const f = fixture({ responder: () => new Response(null, {
+    status: 409, headers: { "set-cookie": "woff.session_token=failing" },
+  }) });
+  stageLink(f, nonce + ".guest");
+  await assert.rejects(f.confirm(), redirectedTo("/sign-in?error=transfer-failed"));
+  assert.equal(f.committed.length, 0);
+});
+
+test("a confirmed email commits the Better Auth cookie only after successful verification", async () => {
+  const f = fixture({ responder: () => new Response(null, {
+    status: 302, headers: { location: site + "/checkout", "set-cookie": "woff.session_token=verified" },
+  }) });
+  stageLink(f, nonce + ".guest");
+  await assert.rejects(f.confirm(), redirectedTo("/checkout"));
+  assert.match(f.calls[0].path, /^\/magic-link\/verify\?/);
+  assert.deepEqual(f.committed, ["woff.session_token=verified"]);
+  assert.equal(f.jar.has(emailLink.EMAIL_LINK_COOKIE), false);
+});
+
+test("Google initiation commits state and permits only the Google authorization origin", async () => {
+  for (const [origin, expected] of [["https://accounts.google.com", true], ["https://other.invalid", false]]) {
+    const url = origin + "/o/oauth2/v2/auth";
+    const f = fixture({ responder: () => Response.json({ url }, { headers: { "set-cookie": "woff.oauth_state=proof" } }) });
+    await assert.rejects(f.actions.signInWithGoogle(signInForm()), redirectedTo(expected ? url : "/sign-in?error=provider"));
+    assert.equal(f.calls[0].body.provider, "google");
+    assert.equal(f.calls[0].body.callbackURL, "/checkout?plan=pro#summary");
+    assert.equal(f.committed.length, expected ? 1 : 0);
   }
 });
 
-test("return destinations are bounded to fit their authentication cookie", () => {
-  assert.equal(safeReturnPath(`/checkout?x=${"a".repeat(2048)}`), "/dashboard");
-  assert.equal(authReturnPath(`/checkout?x=${"a".repeat(2048)}`, "/account"), "/account");
-});
-
-test("accepted existing-account and signup emails save a short-lived secure destination", async () => {
-  for (const mode of ["existing", "link"]) {
-    const fixture = authFixture();
-    const state = await fixture.actions.sendSignInEmail({}, signInForm(mode));
-    assert.equal(state.ok, true);
-    assert.equal(state.email, "sender@example.invalid");
-    const saved = fixture.jar.get(fixture.account.AUTH_RETURN_COOKIE);
-    assert.equal(saved.value, "/checkout");
-    assert.equal(saved.httpOnly, true);
-    assert.equal(saved.secure, true);
-    assert.equal(saved.sameSite, "lax");
-    assert.equal(saved.maxAge, 3600);
-  }
-});
-
-test("identity verification failure preserves the guest session and pending cookies", async () => {
-  for (const mode of ["existing", "link"]) {
-    const fixture = authFixture({ missingUser: true, identityError: { name: "AuthRetryableFetchError" }, initialCookies: [
-      { name: "woff_auth_return", value: "/account" }, { name: "woff_account_merge", value: "protected-proof" },
-    ] });
-    const before = [...fixture.jar];
-    const state = await fixture.actions.sendSignInEmail({}, signInForm(mode));
-    assert.equal(state.ok, undefined);
-    assert.match(state.message, /verify this browser's session/);
-    assert.deepEqual(fixture.calls, []);
-    assert.deepEqual([...fixture.jar], before);
-  }
-});
-
-test("a genuinely missing session can create a guest for email signup", async () => {
-  const fixture = authFixture({ missingUser: true, identityError: { name: "AuthSessionMissingError" } });
-  const state = await fixture.actions.sendSignInEmail({}, signInForm("link"));
-  assert.equal(state.ok, true);
-  assert.equal(fixture.calls[0][0], "signInAnonymously");
-  assert.equal(fixture.calls[1][0], "updateUser");
-});
-
-test("failed or suppressed sends do not replace the initiating destination", async () => {
-  for (const mode of ["existing", "link"]) {
-    for (const status of [400, 422, 429, 500]) {
-      const fixture = authFixture({ sendError: { status } });
-      const state = await fixture.actions.sendSignInEmail({}, signInForm(mode));
-      assert.equal(fixture.jar.has(fixture.account.AUTH_RETURN_COOKIE), false, `${mode}: ${status}`);
-      if (mode === "existing" && (status === 400 || status === 422)) {
-        assert.equal(state.ok, true, "Existing-account results must not disclose whether the email exists");
-        assert.match(state.message, /If this email has an account/);
-      }
-    }
-  }
-});
-
-test("successful confirmation commits the session and consumes its checkout destination", async () => {
-  const fixture = authFixture({ verified: true, initialCookies: [{ name: "woff_auth_return", value: "/checkout" }] });
-  let committed = false;
-  await assert.rejects(
-    fixture.account.finishAccountAuthentication("/dashboard", {
-      supabase: fixture.supabase,
-      sourceUserId: "sender",
-      sourceOwnsRooms: true,
-      commit: () => { committed = true; },
-    }),
-    (error) => error.destination === "/checkout",
-  );
-  assert.equal(committed, true);
-  assert.equal(fixture.jar.has(fixture.account.AUTH_RETURN_COOKIE), false);
-});
-
-test("a transferred guest returns to checkout with recovery notice and cleared proof", async () => {
-  const fixture = authFixture({ verified: true, initialCookies: [
-    { name: "woff_auth_return", value: "/checkout?plan=pro#summary" },
-    { name: "woff_account_merge", value: "a".repeat(64) },
-    { name: "woff_account_merge_pending", value: "existing" },
-  ] });
-  let committed = false;
-  await assert.rejects(
-    fixture.account.finishAccountAuthentication("/dashboard", {
-      supabase: fixture.supabase,
-      sourceUserId: "guest",
-      sourceOwnsRooms: true,
-      commit: () => { committed = true; },
-    }),
-    (error) => error.destination === "/checkout?plan=pro&notice=rooms-recovered#summary",
-  );
-  assert.equal(committed, true);
-  assert.equal(fixture.jar.size, 0);
-  assert.ok(fixture.calls.some(([name]) => name === "redeem_account_merge_ticket"));
-});
-
-test("failed ownership transfer preserves both guest session and checkout intent", async () => {
-  for (const hasProof of [false, true]) {
-    const initialCookies = [{ name: "woff_auth_return", value: "/checkout" }];
-    if (hasProof) initialCookies.push({ name: "woff_account_merge", value: "a".repeat(64) });
-    const fixture = authFixture({ verified: true, mergeError: { message: "expired" }, initialCookies });
-    await assert.rejects(
-      fixture.account.finishAccountAuthentication("/dashboard", {
-        supabase: fixture.supabase,
-        sourceUserId: "guest",
-        sourceOwnsRooms: true,
-        commit: () => assert.fail("Failed ownership transfer cannot replace the guest session"),
-      }),
-      (error) => error.destination === `/sign-in?error=${hasProof ? "transfer-failed" : "transfer-required"}`,
-    );
-    assert.equal(fixture.jar.get(fixture.account.AUTH_RETURN_COOKIE)?.value, "/checkout");
-    assert.equal(fixture.jar.has(fixture.account.MERGE_COOKIE), hasProof);
-  }
-});
-
-test("sign-out clears return intent and guest transfer proof", async () => {
-  const fixture = authFixture({ verified: true, initialCookies: [
-    { name: "woff_auth_return", value: "/checkout" },
-    { name: "woff_account_merge", value: "a".repeat(64) },
-    { name: "woff_account_merge_pending", value: "existing" },
-  ] });
-  await assert.rejects(fixture.actions.signOutAccount(), (error) => error.destination === "/sign-in");
-  assert.equal(fixture.jar.size, 0);
-  assert.equal(fixture.calls.find(([name]) => name === "signOut")[1].scope, "local");
+test("sign-out accepts same-origin forms with a null Origin and blocks cross-site requests", async () => {
+  const origins = [];
+  const { POST } = loadModule("../app/api/auth/sign-out/route.ts", {
+    "next/server": {
+      NextResponse: {
+        redirect(url, options) {
+          const response = new Response(null, { ...options, headers: { ...options.headers, location: String(url) } });
+          response.cookies = { delete() {} };
+          return response;
+        },
+      },
+    },
+    "@/lib/auth": { authOrigin: () => site },
+    "@/lib/auth/email-link": emailLink,
+    "@/lib/auth/legacy-session": { legacyCookieNames: () => [] },
+    "@/lib/auth/request": {
+      requestWoffAuth: async (_path, headers) => {
+        origins.push(headers.get("origin"));
+        return new Response(null, { status: 200 });
+      },
+    },
+  });
+  const request = (origin, fetchSite, url = site) => new Request(url + "/api/auth/sign-out", {
+    method: "POST", headers: { origin, "sec-fetch-site": fetchSite },
+  });
+  assert.equal((await POST(request("null", "cross-site"))).status, 403);
+  assert.equal((await POST(request("null", "same-origin", "https://other.invalid"))).status, 403);
+  assert.equal((await POST(request("https://other.invalid", "cross-site"))).status, 403);
+  assert.deepEqual(origins, []);
+  const logout = await POST(request("null", "same-origin"));
+  assert.equal(logout.status, 303);
+  assert.equal(logout.headers.get("location"), site + "/sign-in");
+  assert.deepEqual(origins, [site]);
 });

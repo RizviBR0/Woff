@@ -9,7 +9,8 @@ import { getAccountContext } from "@/lib/account";
 import { formatAccountBytes, isVerifiedSender } from "@/lib/account-helpers";
 import { getLaunchConfig } from "@/lib/launch-config";
 import { needsBillingManagement } from "@/lib/billing/checkout-state";
-import { signOutAccount } from "@/app/sign-in/actions";
+import { linkGoogleAccount } from "@/app/sign-in/actions";
+import { googleAuthConfigured } from "@/lib/auth";
 import { retryAccountMerge } from "./actions";
 
 export const metadata: Metadata = {
@@ -29,6 +30,9 @@ const notices: Record<string, string> = {
     "The room transfer proof expired. Use the original browser's guest session to request a fresh sign-in link.",
   "account-unavailable":
     "Your email is verified. Account setup is temporarily unavailable; try again later.",
+  "google-connected": "Google is connected to your Woff account.",
+  "google-link-failed": "Google could not be connected. Choose a Google account with the same email address as your Woff account.",
+  "sign-out-failed": "Woff could not sign you out. Try again in a moment.",
 };
 
 export default async function AccountPage({
@@ -76,13 +80,18 @@ export default async function AccountPage({
                   : "Verify your email to keep your owned rooms together."}
               </p>
             </div>
-            {verified && (
-              <form action={signOutAccount}>
+            {verified && <div className="flex flex-wrap gap-2">
+              {googleAuthConfigured() && (
+                <form action={linkGoogleAccount}>
+                  <Button variant="outline" className="rounded-xl">Connect Google</Button>
+                </form>
+              )}
+              <form method="post" action="/api/auth/sign-out">
                 <Button variant="outline" className="rounded-xl">
                   Sign out
                 </Button>
               </form>
-            )}
+            </div>}
           </div>
           {notice && (
             <div
@@ -126,7 +135,7 @@ export default async function AccountPage({
               </p>
               <Button asChild variant="primary" className="rounded-xl font-semibold">
                 <Link href="/sign-up?next=/account">
-                  Continue with email
+                  Continue to sign up
                 </Link>
               </Button>
             </div>

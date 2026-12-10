@@ -3,7 +3,7 @@
 // Billing opts in with { billingTestMode: true }; it always uses the separate
 // disposable woff_billing_fixture database, never hosted/project configuration.
 // Keep fixtureServiceRoleKey() in the local runner's server environment only.
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, createPublicKey, randomUUID, timingSafeEqual, verify } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -15,6 +15,7 @@ const { WebSocketServer } = createRequire(import.meta.url)('next/dist/compiled/w
 export const FIXTURE_DATABASE = 'woff_browser_fixture';
 export const FIXTURE_PG = `postgresql://postgres@127.0.0.1:55439/${FIXTURE_DATABASE}`;
 export const FIXTURE_API = 'http://127.0.0.1:55440';
+export const FIXTURE_APP = 'http://localhost:3002';
 export const BILLING_FIXTURE_DATABASE = 'woff_billing_fixture';
 export const BILLING_FIXTURE_PG = `postgresql://postgres@127.0.0.1:55439/${BILLING_FIXTURE_DATABASE}`;
 const fixturePools = new WeakMap();
@@ -58,6 +59,28 @@ function verifiedClaims(token, options = {}) {
     || !Number.isFinite(claims.exp) || claims.exp <= Date.now()/1000
     || (!['anon', 'authenticated'].includes(claims.role) && !serviceRole)) throw new Error('Expired or unsupported fixture JWT');
   if (serviceRole) verifiedServiceClaims.add(claims);
+  return claims;
+}
+
+async function verifiedDataClaims(token, pool, options) {
+  const parts = (token || '').split('.');
+  if (parts.length !== 3) return verifiedClaims(token, options);
+  const [header, body, signature] = parts;
+  const { alg, kid } = JSON.parse(Buffer.from(header, 'base64url').toString());
+  if (alg !== 'ES256' || fixtureProfile(options).billingTestMode) return verifiedClaims(token, options);
+
+  const issuer = FIXTURE_APP + '/api/auth';
+  const claims = JSON.parse(Buffer.from(body, 'base64url'));
+  if (!/^[0-9a-f-]{36}$/.test(kid) || !/^[0-9a-f-]{36}$/.test(claims.sub)
+    || claims.iss !== issuer || claims.aud !== issuer || claims.role !== 'authenticated'
+    || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) {
+    throw new Error('Invalid Better Auth fixture claims');
+  }
+  const key = await pool.query('select "publicKey" from woff_auth.jwks where id=$1', [kid]);
+  if (!key.rowCount || !verify('sha256', Buffer.from(header + '.' + body), {
+    key: createPublicKey({ format: 'jwk', key: JSON.parse(key.rows[0].publicKey) }),
+    dsaEncoding: 'ieee-p1363',
+  }, Buffer.from(signature, 'base64url'))) throw new Error('Invalid Better Auth fixture signature');
   return claims;
 }
 export function fixtureUser(row) {
@@ -165,7 +188,7 @@ export async function startFixtureTransport(options = {}) {
         const row = (await pool.query('insert into auth.users(id,is_anonymous) values($1,true) returning *', [randomUUID()])).rows[0];
         return reply(response, 200, fixtureSession(row));
       }
-      const claims = verifiedClaims(request.headers.authorization?.replace(/^Bearer\s+/i, '') || request.headers.apikey, options);
+      const claims = await verifiedDataClaims(request.headers.authorization?.replace(/^Bearer\s+/i, '') || request.headers.apikey, pool, options);
       if (claims.role === 'service_role') {
         const serviceRpc = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/)?.[1];
         if (request.headers.origin || request.headers['sec-fetch-site'] || request.headers['sec-fetch-dest']
@@ -257,7 +280,7 @@ export async function startFixtureTransport(options = {}) {
       const [joinRef,ref,topic,event,payload] = JSON.parse(raw.toString());
       let answer = {};
       if (event === 'phx_join') {
-        const claims = verifiedClaims(payload.access_token, options);
+        const claims = await verifiedDataClaims(payload.access_token, pool, options);
         if (claims.role === 'service_role') throw new Error('Fixture service role cannot use realtime');
         const roomId = topic.match(/^realtime:space:(.+)$/)?.[1];
         if (roomId) {

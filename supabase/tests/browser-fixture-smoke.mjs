@@ -127,7 +127,7 @@ try {
     const shareButton = ownerPage.getByRole('button',{name:'Share room',exact:true});
     await shareButton.first().click();
     const dialog = ownerPage.getByRole('dialog');
-    await dialog.getByRole('heading',{name:'Share Space',exact:true}).waitFor();
+    await dialog.getByRole('heading',{name:'Share room',exact:true}).waitFor();
     for (const viewport of [{width:1440,height:1000},{width:390,height:844},{width:320,height:568}]) {
       await ownerPage.setViewportSize(viewport);
       const bounded = await dialog.evaluate(element => {
@@ -205,12 +205,11 @@ try {
   await ownerPage.goto(`${base}/${room.slug}`); await roomReady(ownerPage);
   await guestPage.goto(`${base}/s/${firstInvite}`); await roomReady(guestPage);
   await check('owner invitation rotation invalidates an existing recipient session',async()=>{
-    const settings=ownerPage.getByRole('button',{name:'Settings',exact:true}).filter({visible:true}).first();
-    // Next's development indicator overlaps this collapsed bottom-left icon.
-    // Exercise the native keyboard activation through its accessible name.
-    await settings.focus();
-    await settings.press('Enter');
-    await ownerPage.getByRole('button',{name:'Revoke access & create new link',exact:true}).click();
+    await ownerPage.getByRole('button',{name:'Share room',exact:true}).filter({visible:true}).first().click();
+    const dialog = ownerPage.getByRole('dialog',{name:'Share room'});
+    await dialog.getByText('Advanced access',{exact:true}).click();
+    await dialog.getByRole('button',{name:'Revoke all recipient access',exact:true}).click();
+    await dialog.getByRole('button',{name:'Revoke access',exact:true}).click();
     await poll(()=>ownerPage.evaluate(({slug,token})=>localStorage.getItem(`woff_invite_${slug}`)!==token,{slug:room.slug,token:firstInvite}),'invitation rotation');
     await guestPage.goto(`${base}/${room.slug}`);
     await guestPage.getByRole('heading',{name:'This sharing space is unavailable',exact:true}).waitFor();
@@ -233,9 +232,10 @@ try {
     await guestPage.screenshot({caret:'initial',path:'internal/browser-smoke/recovered-room.png'});
   });
   const senderId = randomUUID();
-  const sender = await queryRow("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,'browser-sender@example.test',now(),false) returning *",[senderId]);
+  const sender = await queryRow("insert into auth.users(id,email,email_confirmed_at,is_anonymous) values($1,$2,now(),false) returning *",[senderId,`browser-${senderId}@example.test`]);
   await rpc(senderId,'select public.ensure_sender_account() result');
-  await pool.query("update public.sender_entitlements set plan='pro',status='active',pro_until=now()+interval '1 month' where user_id=$1",[senderId]);
+  await pool.query(`update public.sender_entitlements set plan='pro',status='active',pro_until=now()+interval '1 month',
+    billing_test_mode=(select billing_test_mode from woff_private.pilot_capacity where id=1) where user_id=$1`,[senderId]);
   const senderContext = await context(); await putSession(senderContext,sender);
   const senderPage = await senderContext.newPage();
   let proRoom;
@@ -247,31 +247,32 @@ try {
     proRoom = await queryRow('select * from public.spaces where creator_device_id=$1 order by created_at desc limit 1',[senderId]);
     assert.equal(proRoom.retention_days,7); assert.equal(proRoom.delivery_mode,'read_only');
     assert.ok(Date.parse(proRoom.expires_at)-Date.now() < 8*86400000);
-    // Supabase may serialize timestamptz with a different precision/offset;
-    // locate the expiry semantically instead of assuming its string encoding.
-    const expiryTime = senderPage.locator('time').filter({hasText:await senderPage.evaluate(value=>new Date(value).toLocaleString(),proRoom.expires_at.toISOString())});
-    await expiryTime.first().waitFor();
+    const roomDetails = senderPage.getByRole('button',{name:/^Room details:/});
+    await roomDetails.click();
+    const localExpiry = await senderPage.evaluate(value=>new Date(value).toLocaleString(),proRoom.expires_at.toISOString());
+    await senderPage.getByText(localExpiry,{exact:true}).waitFor();
+    await senderPage.keyboard.press('Escape');
     const ssr = await (await senderPage.request.get(senderPage.url())).text();
-    const iso = proRoom.expires_at.toISOString();
-    assert.ok(ssr.includes(`${iso.slice(0,10)} ${iso.slice(11,16)} UTC`),'Room expiry SSR contains stable UTC fallback');
+    assert.ok(ssr.includes('Time limit'),'Room expiry SSR contains stable fallback text');
     const token = await senderPage.evaluate(slug=>localStorage.getItem(`woff_invite_${slug}`),proRoom.slug);
     const reader = await (await context()).newPage();
     await reader.goto(`${base}/s/${token}`);
-    await reader.getByText('Read-only delivery • Download what you need before expiry',{exact:false}).waitFor({timeout:60000});
+    await reader.getByText('Read-only room',{exact:true}).waitFor({timeout:60000});
     assert.equal(await reader.getByRole('textbox',{name:'Message',exact:true}).count(),0);
     assert.equal(await reader.getByRole('button',{name:'Create note',exact:true}).count(),0);
     await reader.screenshot({caret:'initial',path:'internal/browser-smoke/read-only-delivery.png'});
   });
   await check('dashboard search handles names, room codes, and no-match state',async()=>{
+    await rpc(senderId,'select public.update_room_identity($1,$2,null) result',[proRoom.id,'Project handoff']);
     await senderPage.goto(`${base}/dashboard`);
     const search = senderPage.getByRole('searchbox',{name:'Search your rooms',exact:true});
     await search.waitFor();
     await search.fill(proRoom.slug);
-    assert.equal(await senderPage.getByRole('button',{name:'Open room',exact:true}).count(),0); // Open room is a link, not a mutation button.
-    await senderPage.getByRole('link',{name:'Open room',exact:true}).waitFor();
-    await search.fill('Project handoff'); await senderPage.getByRole('link',{name:'Open room',exact:true}).waitFor();
+    assert.equal(await senderPage.getByRole('button',{name:/^Open room/}).count(),0); // Open room is a link, not a mutation button.
+    await senderPage.getByRole('link',{name:/^Open room /}).waitFor();
+    await search.fill('Project handoff'); await senderPage.getByRole('link',{name:/^Open room /}).waitFor();
     await search.fill('no-such-project-in-fixture');
-    await senderPage.getByText('No rooms match your search.',{exact:true}).waitFor();
+    await senderPage.getByText('No matching rooms',{exact:true}).waitFor();
     await search.fill('');
     await senderPage.screenshot({caret:'initial',path:'internal/browser-smoke/pro-dashboard.png'});
   });
@@ -280,12 +281,22 @@ try {
     // paused subscription, rather than an impossible status-only update.
     await pool.query("update public.sender_entitlements set status='paused',plan='free',pro_until=now(),grace_until=null where user_id=$1",[senderId]);
     await senderPage.reload();
-    await senderPage.getByRole('button',{name:'Create a free room',exact:true}).waitFor();
+    await senderPage.getByRole('button',{name:'Create room',exact:true}).first().waitFor();
     assert.equal(await senderPage.getByRole('button',{name:'Create from template',exact:true}).count(),0);
     assert.equal(await senderPage.getByRole('button',{name:'Handoff settings',exact:true}).count(),0);
     await senderPage.screenshot({caret:'initial',path:'internal/browser-smoke/free-dashboard.png'});
     await senderPage.goto(`${base}/${proRoom.slug}`); await roomReady(senderPage);
     assert.equal((await queryRow('select retention_days from public.spaces where id=$1',[proRoom.id])).retention_days,7);
+  });
+  await check('the migrated sender keeps their UUID and signing out stops data token issuance',async()=>{
+    await senderPage.goto(`${base}/account`);
+    const session = await (await senderPage.request.get(`${base}/api/auth/get-session`)).json();
+    assert.equal(session.user.id,senderId);
+    assert.equal(session.user.emailVerified,true);
+    assert.equal((await senderPage.request.get(`${base}/api/auth/token`)).status(),200);
+    await senderPage.getByRole('button',{name:'Sign out',exact:true}).click();
+    await senderPage.waitForURL(`${base}/sign-in`);
+    assert.equal((await senderPage.request.get(`${base}/api/auth/token`)).status(),401);
   });
   assert.deepEqual(errors,[],'Browser runtime errors');
   assert.deepEqual(hydrationErrors,[],'Cross-timezone hydration errors');
