@@ -33,11 +33,11 @@ import {
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
-import { type Space, recoverSpace, createRoomInvitation, setRoomAccess, rotateRoomCode, recordRoomEvent, rotateRoomRecoveryKey } from "@/lib/actions";
+import { type RoomDeliveryMode, type Space, recoverSpace, createRoomInvitation, setRoomAccess, rotateRoomCode, recordRoomEvent, rotateRoomRecoveryKey } from "@/lib/actions";
 import { roomSharePath } from "@/lib/room-links";
 import { roomDisplayName, roomPageTitle } from "@/lib/room-title";
 import { isLegacyRoomSlug } from "@/lib/room-slug";
-import { updateRoomIdentity } from "@/lib/dashboard-actions";
+import { updateHandoffRoom, updateRoomIdentity } from "@/lib/dashboard-actions";
 import { rememberSpaceOwnership, rememberSpaceInvitation, migrateRoomBrowserState, readSpaceInvitation, readSpaceRecoveryKey, removeBrowserValue } from "@/lib/space-recovery";
 import { roomExpiryTimestamp } from "@/lib/utils";
 import { Composer } from "./composer";
@@ -317,6 +317,12 @@ export function SpaceContainer({
     if (!result.ok) throw new Error(result.error);
     handleRoomUpdate(result.space);
     toast.success("Room saved");
+  };
+
+  const changeRoomDeliveryMode = async (mode: RoomDeliveryMode) => {
+    const updated = await updateHandoffRoom(space.id, mode);
+    handleRoomUpdate(updated);
+    toast.success(mode === "read_only" ? "Room is now read-only" : "Room is now collaborative");
   };
 
   useEffect(() => {
@@ -970,6 +976,7 @@ export function SpaceContainer({
             onRotateCode={changeRoomCode}
             onRevokeAccess={rotateInvitation}
             onIdentityChange={changeRoomIdentity}
+            onDeliveryModeChange={changeRoomDeliveryMode}
           />
         }
         settingsContent={renderSettingsContent(() => setMobileSettingsOpen(false))}

@@ -348,6 +348,32 @@ try {
     assert.equal((await rpc(guest,'select public.open_space($1,$2) result',[proRoom.space.slug,'Guest'])).space.can_write,false);
     assert.equal((await rpc(guest,'select public.open_note($1,$2) result',['pro-note','Guest'])).can_edit,false);
   });
+  await check('delivery mode changes apply to existing address joins and preserve view-only invitations',async()=>{
+    const roomId=proRoom.space.id;
+    const openRoom=(user)=>rpc(user,'select public.open_space($1,$2) result',[proRoom.space.slug,'Guest']);
+    const setMode=(user,mode)=>rpc(user,'select public.update_room_settings($1,null,null,$2,null) result',[roomId,mode]);
+    const createText=(user)=>as(user,c=>c.query(`insert into public.entries(space_id,kind,text,created_by_device_id)
+      values($1,'text','Collaboration fixture',$2)`,[roomId,user]));
+    assert.equal((await openRoom(fresh)).space.can_write,false);
+    const viewOnly=await rpc(sender,'select public.create_room_invitation($1,false,null) result',[roomId]);
+    await rpc(guest,'select to_jsonb(public.join_room_invitation($1,$2)) result',[viewOnly.token,'Guest']);
+    const closed=await rpc(sender,'select public.set_room_access($1,false,null,false) result',[roomId]);
+    const unchanged=['id','slug','name','title','welcome_text','retention_days','is_pro','expires_at','expiry_mode','code_enabled','access_version'];
+
+    await assert.rejects(setMode(fresh,'collaborative'),/Room owner required/);
+    const {space:updated}=await setMode(sender,'collaborative');
+    for(const key of unchanged) assert.equal(updated[key],closed[key],key);
+    assert.equal(updated.delivery_mode,'collaborative');
+    assert.equal((await openRoom(fresh)).space.can_write,true);
+    assert.equal((await openRoom(guest)).space.can_write,false);
+    await createText(fresh);
+    await assert.rejects(createText(guest),/row-level security|read-only/);
+
+    await setMode(sender,'read_only');
+    assert.equal((await openRoom(fresh)).space.can_write,false);
+    await assert.rejects(createText(fresh),/row-level security|read-only/);
+    await rpc(sender,'select public.set_room_access($1,true,null,false) result',[roomId]);
+  });
   await check('handoff presentation settings preserve a selected timer and code closure',async()=>{
     const closed=await rpc(sender,'select public.set_room_access($1,false,null,false) result',[proRoom.space.id]);
     const edited=await rpc(sender,'select public.update_room_settings($1,$2,$3,$4,$5) result',[proRoom.space.id,'Edited handoff','Welcome','read_only',30]);

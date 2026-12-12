@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Calendar, Check, ChevronDown, Clock, Copy, Hash, Infinity, Link2, Loader2, RefreshCw, ShieldCheck, UserRoundMinus } from "lucide-react";
+import { Calendar, Check, ChevronDown, Clock, Copy, Hash, Infinity, Link2, Loader2, RefreshCw, ShieldCheck, UserRoundMinus, UsersRound } from "lucide-react";
 import { toast } from "sonner";
-import type { Space } from "@/lib/actions";
+import type { RoomDeliveryMode, Space } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -24,6 +24,7 @@ export function RoomSharingControls({
   onRotateCode,
   onRevokeAccess,
   onIdentityChange,
+  onDeliveryModeChange,
 }: {
   space: Space;
   shareUrl: string;
@@ -33,6 +34,7 @@ export function RoomSharingControls({
   onRotateCode: (code?: string) => Promise<void>;
   onRevokeAccess: () => Promise<void>;
   onIdentityChange: (name: string, slug: string) => Promise<void>;
+  onDeliveryModeChange: (mode: RoomDeliveryMode) => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,6 +50,7 @@ export function RoomSharingControls({
   const customDateTriggerRef = useRef<HTMLButtonElement>(null);
   const customUrl = !isLegacyRoomSlug(space.slug);
   const canCustomize = isCreator && space.can_customize_identity === true;
+  const deliveryMode = space.delivery_mode ?? "collaborative";
   const deadline = roomExpiryTimestamp(space);
   const noLimitActive = !space.expires_at && space.expiry_mode !== "inactivity";
 
@@ -75,7 +78,9 @@ export function RoomSharingControls({
       if (name === "revoke") setConfirmRevoke(false);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      const message = err instanceof Error ? err.message : "Something went wrong. Try again.";
+      if (name === "delivery") toast.error(message);
+      else setError(message);
       return false;
     } finally {
       pending.current = false;
@@ -198,6 +203,42 @@ export function RoomSharingControls({
           </button>
         ) : <span className="text-xs text-muted-foreground">{codeOpen ? "Open" : "Closed"}</span>}
       </section>
+
+      {canCustomize && (
+        <section className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t py-4">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <UsersRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div>
+              <label htmlFor="room-delivery-mode" className="block text-sm font-medium">Recipient access</label>
+              <p id="room-delivery-description" className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {deliveryMode === "read_only"
+                  ? "Guests can view and download."
+                  : "Guests with posting access can add files and notes."}
+              </p>
+            </div>
+          </div>
+          <div className="relative ml-auto shrink-0">
+            <select
+              id="room-delivery-mode"
+              aria-describedby="room-delivery-description"
+              aria-busy={busy === "delivery"}
+              value={deliveryMode}
+              disabled={Boolean(busy)}
+              onChange={(event) => {
+                const mode = event.target.value === "read_only" ? "read_only" : "collaborative";
+                void run("delivery", () => onDeliveryModeChange(mode));
+              }}
+              className="h-10 cursor-pointer appearance-none rounded-lg border border-border bg-background py-1 pl-3 pr-8 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+            >
+              <option value="read_only">Read-only</option>
+              <option value="collaborative">Collaborative</option>
+            </select>
+            {busy === "delivery"
+              ? <Loader2 className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+              : <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />}
+          </div>
+        </section>
+      )}
 
       {canCustomize && <section className="border-t py-4">
         {editingIdentity ? <RoomIdentityEditor key={`${space.id}-${space.slug}-${space.name}`} space={space} onCancel={() => setEditingIdentity(false)} onSave={async (name, slug) => {

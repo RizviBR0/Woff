@@ -1,13 +1,13 @@
 "use server";
 
 import { requireVerifiedSender } from "@/lib/account";
-import type { Space } from "@/lib/actions";
+import type { RoomDeliveryMode, Space } from "@/lib/actions";
 import { isValidRoomSlug, normalizeRoomSlug } from "@/lib/room-slug";
 
 export interface HandoffTemplate {
   name: string;
   welcome_text: string;
-  delivery_mode: "collaborative" | "read_only";
+  delivery_mode: RoomDeliveryMode;
   retention_days: 7 | 30;
 }
 export interface SenderDashboard {
@@ -42,15 +42,18 @@ export async function getSenderDashboard(): Promise<SenderDashboard> {
 
 export async function updateHandoffRoom(
   spaceId: string,
-  settings: HandoffTemplate,
+  settings: HandoffTemplate | RoomDeliveryMode,
 ): Promise<Space> {
+  const values = typeof settings === "string"
+    ? { delivery_mode: settings, name: null, welcome_text: null, retention_days: null }
+    : settings;
   const supabase = await senderClient();
   const { data, error } = await supabase.rpc("update_room_settings", {
     p_space_id: spaceId,
-    p_name: settings.name,
-    p_welcome_text: settings.welcome_text,
-    p_delivery_mode: settings.delivery_mode,
-    p_retention_days: settings.retention_days,
+    p_name: values.name,
+    p_welcome_text: values.welcome_text,
+    p_delivery_mode: values.delivery_mode,
+    p_retention_days: values.retention_days,
   });
   if (error || !data?.space)
     throw new Error(error?.message || "Unable to update room");

@@ -33,6 +33,8 @@ const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_FILES_PER_ENTRY = 20;
 const MAX_MARKDOWN_IMPORT_BYTES = 500_000;
 
+export type RoomDeliveryMode = "collaborative" | "read_only";
+
 export interface Space {
   id: string;
   slug: string;
@@ -54,7 +56,7 @@ export interface Space {
   expiry_mode?: "none" | "fixed" | "inactivity";
   name?: string;
   welcome_text?: string;
-  delivery_mode?: "collaborative" | "read_only";
+  delivery_mode?: RoomDeliveryMode;
   retention_days?: number;
   can_write?: boolean;
   access_version?: number;

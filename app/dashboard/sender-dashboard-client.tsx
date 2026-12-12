@@ -59,6 +59,7 @@ import {
   deleteSpace,
   deleteSpaces,
   recordRoomEvent,
+  type RoomDeliveryMode,
   type Space,
 } from "@/lib/actions";
 import {
@@ -474,7 +475,7 @@ export function SenderDashboardClient({
 
   const handleSetAccessMode = async (
     room: Space,
-    targetMode: "collaborative" | "read_only"
+    targetMode: RoomDeliveryMode,
   ) => {
     const effectiveMode =
       (optimisticModes[room.id] ?? room.delivery_mode) === "read_only"
@@ -495,12 +496,7 @@ export function SenderDashboardClient({
     await run(`mode-${room.id}`, async () => {
       setUpdatingModeId(room.id);
       try {
-        await updateHandoffRoom(room.id, {
-          name: room.name || room.title || "",
-          welcome_text: room.welcome_text || "",
-          delivery_mode: targetMode,
-          retention_days: room.retention_days === 30 ? 30 : 7,
-        });
+        await updateHandoffRoom(room.id, targetMode);
         setOptimisticModes((prev) => ({ ...prev, [room.id]: targetMode }));
         toast.success(
           targetMode === "read_only"
