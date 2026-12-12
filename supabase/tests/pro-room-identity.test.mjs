@@ -319,5 +319,49 @@ try {
     assert.equal((await db.query('select expires_at from public.room_invitations where id=$1',[separate.id])).rows[0].expires_at.getTime(),Date.parse(separate.expires_at));
     assert.equal((await open(guest, space.slug)).space.id,space.id);
   });
+  await check('staff transfer requires a current room-specific approval and consumes it once', async () => {
+    const { space, invite_token } = await rpc(otherPro,
+      'select public.create_space($1) result', ['Transfer fixture owner']);
+    const original = (await db.query(
+      "select encode(owner_recovery_hash,'hex') as hash from public.spaces where id=$1",
+      [space.id],
+    )).rows[0].hash;
+    const preview = (user, hash = original) => rpc(user,
+      'select public.preview_approved_room_transfer($1) result', [hash]);
+    const complete = (user, id, hash = original) => rpc(user,
+      'select public.complete_approved_room_transfer($1,$2) result', [id, hash]);
+
+    assert.equal(await preview(free), null);
+    await assert.rejects(as(free, c => c.query('select * from woff_private.room_transfer_approvals')), /permission denied/);
+    const approve = async (accessVersion) => (await db.query(
+      `insert into woff_private.room_transfer_approvals
+        (room_id, previous_owner, access_version, recipient_id, case_reference)
+       values ($1,$2,$3,$4,'fixture-case') returning id`,
+      [space.id, otherPro, accessVersion, free],
+    )).rows[0].id;
+    const staleId = await approve(space.access_version + 1);
+    assert.equal(await complete(free, staleId), null);
+
+    const approvalId = await approve(space.access_version);
+    assert.equal(await preview(guest), null);
+    assert.equal(await preview(newcomer), null);
+    assert.equal(await preview(free, '0'.repeat(64)), null);
+    assert.deepEqual(await preview(free), { approvalId, slug: space.slug, caseReference: 'fixture-case' });
+    assert.equal(await complete(newcomer, approvalId), null);
+    assert.equal(await complete(free, approvalId, '0'.repeat(64)), null);
+    const transferred = await complete(free, approvalId);
+    assert.equal(transferred.space.id, space.id);
+    assert.equal(transferred.space.creator_device_id, free);
+    assert.equal(transferred.space.access_version, space.access_version + 1);
+    assert.equal(transferred.space.code_enabled, false);
+    assert.ok(!('owner_recovery_hash' in transferred.space));
+    assert.match(transferred.recoveryKey, /^[A-F0-9]{32}$/);
+    assert.notEqual((await rawRoom(space.id)).owner_recovery_hash, '\\x' + original);
+    assert.equal((await open(free, space.slug)).space.id, space.id);
+    await assert.rejects(rpc(guest,
+      'select public.join_room_invitation($1,$2) result', [invite_token, 'Former recipient']), /invitation/i);
+    assert.equal(await complete(free, approvalId), null);
+    assert.equal((await db.query('select completed_at is not null as consumed from woff_private.room_transfer_approvals where id=$1', [approvalId])).rows[0].consumed, true);
+  });
   console.log(`${passed} Pro room identity behavior checks passed`);
 } finally { await db.end(); }
