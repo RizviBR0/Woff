@@ -10,31 +10,25 @@ import { emailProviderConfigured } from "@/lib/auth/email";
 import { readWoffSession } from "@/lib/auth/session";
 import { signInWithGoogle } from "@/app/sign-in/actions";
 import { isVerifiedSender, safeReturnPath } from "@/lib/account-helpers";
+import { signInErrorMessage } from "@/lib/auth/sign-in-feedback";
 import styles from "./auth.module.css";
 
-const errors: Record<string, string> = {
-  "transfer-required": "This browser has rooms under a different account. Sign in here and request a fresh email link to bring them with you. Your current rooms are still safe.",
-  "transfer-expired": "Your room transfer link expired. Request a new sign-in link in this browser to keep your rooms together.",
-  "transfer-failed": "We could not transfer your rooms. Your current session was kept. Request a fresh link and try again.",
-  "account-unavailable": "We could not prepare your account just now. Your current session was kept. Please try again later.",
-  provider: "Google sign-in could not be completed. If you already have a Woff account, use email to sign in and connect Google in your account settings.",
+export type AuthPageParams = {
+  next?: string | string[];
+  error?: string | string[];
+  email?: string | string[];
+  provider?: string | string[];
 };
 
 export async function AuthPage({ mode, params }: {
   mode: "existing" | "link";
-  params: { next?: string | string[]; error?: string | string[]; email?: string | string[] };
+  params: AuthPageParams;
 }) {
   const signingUp = mode === "link";
   const config = getLaunchConfig();
-  const rawNext = typeof params.next === "string" ? params.next : undefined;
-  const errorKey = typeof params.error === "string" ? params.error : undefined;
   const initialEmail = typeof params.email === "string" ? params.email.slice(0, 254) : undefined;
-  const errorMessage = errorKey
-    ? Object.prototype.hasOwnProperty.call(errors, errorKey)
-      ? errors[errorKey]
-      : "That email link could not be completed. Request a new link and open it in this browser."
-    : undefined;
-  const next = safeReturnPath(rawNext);
+  const errorMessage = signInErrorMessage(params.error, params.provider);
+  const next = safeReturnPath(params.next);
   let signedInEmail: string | undefined;
   if (config.accountsEnabled) {
     try {

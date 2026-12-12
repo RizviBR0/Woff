@@ -77,7 +77,7 @@ function initializeAuth() {
         },
       },
     } : {},
-    onAPIError: { errorURL: `${origin}/sign-in?error=provider` },
+    onAPIError: { errorURL: `${origin}/sign-in?provider=google` },
     plugins: [
       anonymous({
         emailDomainName: "guest.woff.invalid",

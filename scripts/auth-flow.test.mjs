@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import vm from "node:vm";
 import ts from "typescript";
 import * as accountHelpers from "../lib/account-helpers.ts";
+import { signInErrorMessage } from "../lib/auth/sign-in-feedback.ts";
 
 const site = "https://woff-three.vercel.app";
 const guest = { id: "guest", isAnonymous: true, emailVerified: false };
@@ -241,13 +242,53 @@ test("a confirmed email commits the Better Auth cookie only after successful ver
 });
 
 test("Google initiation commits state and permits only the Google authorization origin", async () => {
+  const next = "/checkout?plan=pro#summary";
+  const errorPath = "/sign-in?" + new URLSearchParams({ provider: "google", next });
   for (const [origin, expected] of [["https://accounts.google.com", true], ["https://other.invalid", false]]) {
     const url = origin + "/o/oauth2/v2/auth";
     const f = fixture({ responder: () => Response.json({ url }, { headers: { "set-cookie": "woff.oauth_state=proof" } }) });
-    await assert.rejects(f.actions.signInWithGoogle(signInForm()), redirectedTo(expected ? url : "/sign-in?error=provider"));
+    await assert.rejects(f.actions.signInWithGoogle(signInForm()), redirectedTo(expected ? url : errorPath));
     assert.equal(f.calls[0].body.provider, "google");
-    assert.equal(f.calls[0].body.callbackURL, "/checkout?plan=pro#summary");
+    assert.equal(f.calls[0].body.callbackURL, next);
+    assert.equal(f.calls[0].body.errorCallbackURL, errorPath);
     assert.equal(f.committed.length, expected ? 1 : 0);
+  }
+});
+
+test("an unlinked Google account gets email instructions and the original destination", async () => {
+  const next = "/admin/room-recovery";
+  const f = fixture({ responder: () => Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth" }) });
+  await assert.rejects(f.actions.signInWithGoogle(signInForm("existing", next)), redirectedTo("https://accounts.google.com/o/oauth2/v2/auth"));
+  const callback = new URL(f.calls[0].body.errorCallbackURL, site);
+  callback.searchParams.append("error", "account_not_linked");
+  assert.equal(callback.searchParams.get("next"), next);
+  assert.match(signInErrorMessage(callback.searchParams.getAll("error"), callback.searchParams.get("provider")), /Continue with email.*Connect Google/);
+  assert.match(signInErrorMessage(["provider", "account_not_linked"]), /Connect Google/);
+  assert.match(signInErrorMessage("access_denied", "google"), /cancelled/);
+});
+
+test("connecting Google starts a link only for a signed-in sender", async () => {
+  const guestFixture = fixture();
+  await assert.rejects(guestFixture.actions.linkGoogleAccount(), redirectedTo("/sign-in?next=%2Faccount"));
+  assert.equal(guestFixture.calls.length, 0);
+
+  const googleUrl = "https://accounts.google.com/o/oauth2/v2/auth";
+  const senderFixture = fixture({ user: sender, responder: () => Response.json({ url: googleUrl }) });
+  await assert.rejects(senderFixture.actions.linkGoogleAccount(), redirectedTo(googleUrl));
+  assert.equal(senderFixture.calls[0].path, "/link-social");
+  assert.equal(senderFixture.calls[0].body.callbackURL, "/account?notice=google-connected");
+});
+
+test("guest sessions go to sign-in before room recovery admin authorization", async () => {
+  for (const [user, expected] of [[null, "sign-in"], [guest, "sign-in"], [sender, "allowed"], [
+    { ...sender, email: "other@example.invalid" }, "disabled",
+  ]]) {
+    const { getRoomRecoveryAccess } = loadModule("../app/admin/room-recovery/access.ts", {
+      "server-only": {},
+      "@/lib/account-helpers": accountHelpers,
+      "@/lib/auth/session": { readWoffSession: async () => user ? { user } : null },
+    }, { process: { env: { WOFF_ROOM_RECOVERY_ADMIN_EMAIL: sender.email } } });
+    assert.equal(await getRoomRecoveryAccess(), expected);
   }
 });
 

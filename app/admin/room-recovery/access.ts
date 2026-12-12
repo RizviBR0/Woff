@@ -7,7 +7,7 @@ export async function getRoomRecoveryAccess() {
   if (!email) return "disabled";
 
   const session = await readWoffSession();
-  if (!session) return "sign-in";
+  if (!session || session.user.isAnonymous === true) return "sign-in";
   const user = session.user;
   if (!isVerifiedSender(user) || user.email.toLowerCase() !== email) return "disabled";
   return "allowed";

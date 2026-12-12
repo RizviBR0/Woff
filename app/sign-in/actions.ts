@@ -61,18 +61,21 @@ export async function sendSignInEmail(
 }
 
 async function startGoogle(next: string, linkAccount: boolean) {
+  const failurePath = linkAccount
+    ? "/account?notice=google-link-failed"
+    : `/sign-in?${new URLSearchParams({ provider: "google", next })}`;
   const session = await readWoffSession();
   const verified = isVerifiedSender(session?.user ?? null);
   if (!googleAuthConfigured() || !getLaunchConfig().accountsEnabled)
-    redirect("/sign-in?error=provider");
-  if (verified !== linkAccount) redirect(verified ? next : "/sign-in");
+    redirect(failurePath);
+  if (verified !== linkAccount) redirect(verified ? next : "/sign-in?next=%2Faccount");
 
   let destination: string | undefined;
   try {
     const result = await requestWoffAuth(linkAccount ? "/link-social" : "/sign-in/social", await headers(), {
       provider: "google",
       callbackURL: next,
-      errorCallbackURL: linkAccount ? "/account?notice=google-link-failed" : "/sign-in?error=provider",
+      errorCallbackURL: failurePath,
       disableRedirect: true,
     });
     if (result.ok) {
@@ -86,7 +89,7 @@ async function startGoogle(next: string, linkAccount: boolean) {
   } catch {
     // The browser retains its current account and guest identity.
   }
-  redirect(destination ?? (linkAccount ? "/account?notice=google-link-failed" : "/sign-in?error=provider"));
+  redirect(destination ?? failurePath);
 }
 
 export async function signInWithGoogle(form: FormData) {

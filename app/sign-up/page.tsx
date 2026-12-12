@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AuthPage } from "@/components/account/auth-page";
+import { AuthPage, type AuthPageParams } from "@/components/account/auth-page";
 
 export const metadata: Metadata = {
   title: "Create your account",
@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SignUpPage({ searchParams }: {
-  searchParams: Promise<{ next?: string | string[]; error?: string | string[]; email?: string | string[] }>;
+  searchParams: Promise<AuthPageParams>;
 }) {
   return <AuthPage mode="link" params={await searchParams} />;
 }
