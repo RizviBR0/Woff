@@ -319,7 +319,7 @@ try {
     assert.equal((await db.query('select expires_at from public.room_invitations where id=$1',[separate.id])).rows[0].expires_at.getTime(),Date.parse(separate.expires_at));
     assert.equal((await open(guest, space.slug)).space.id,space.id);
   });
-  await check('staff transfer requires a current room-specific approval and consumes it once', async () => {
+  await check('only the enrolled administrator can prepare and confirm a one-time room transfer', async () => {
     const { space, invite_token } = await rpc(otherPro,
       'select public.create_space($1) result', ['Transfer fixture owner']);
     const original = (await db.query(
@@ -333,6 +333,15 @@ try {
 
     assert.equal(await preview(free), null);
     await assert.rejects(as(free, c => c.query('select * from woff_private.room_transfer_approvals')), /permission denied/);
+    await assert.rejects(as(free, c => c.query(
+      'insert into woff_private.room_recovery_admin (user_id, email) values ($1, $2)',
+      [free, 'free@example.test'],
+    )), /permission denied/);
+    const enrollAdmin = () => db.query(
+      'insert into woff_private.room_recovery_admin (user_id, email) values ($1, $2)',
+      [free, 'free@example.test'],
+    );
+    await enrollAdmin();
     const approve = async (accessVersion) => (await db.query(
       `insert into woff_private.room_transfer_approvals
         (room_id, previous_owner, access_version, recipient_id, case_reference)
@@ -342,12 +351,26 @@ try {
     const staleId = await approve(space.access_version + 1);
     assert.equal(await complete(free, staleId), null);
 
-    const approvalId = await approve(space.access_version);
     assert.equal(await preview(guest), null);
     assert.equal(await preview(newcomer), null);
     assert.equal(await preview(free, '0'.repeat(64)), null);
-    assert.deepEqual(await preview(free), { approvalId, slug: space.slug, caseReference: 'fixture-case' });
+    await db.query("update public.spaces set expires_at=now()-interval '1 second' where id=$1", [space.id]);
+    assert.equal(await preview(free), null);
+    await db.query("update public.spaces set expires_at=$2 where id=$1", [space.id, space.expires_at]);
+
+    const prepared = await preview(free);
+    assert.equal(prepared.slug, space.slug);
+    assert.equal(prepared.caseReference, 'Admin-initiated transfer');
+    assert.deepEqual(await preview(free), prepared);
+    assert.equal((await rawRoom(space.id)).creator_device_id, otherPro);
+    const approvalId = prepared.approvalId;
     assert.equal(await complete(newcomer, approvalId), null);
+    await assert.rejects(as(newcomer, c => c.query(
+      'select woff_private.complete_approved_room_transfer($1,$2)', [approvalId, original],
+    )), /permission denied/);
+    await db.query('delete from woff_private.room_recovery_admin where user_id=$1', [free]);
+    assert.equal(await complete(free, approvalId), null);
+    await enrollAdmin();
     assert.equal(await complete(free, approvalId, '0'.repeat(64)), null);
     const transferred = await complete(free, approvalId);
     assert.equal(transferred.space.id, space.id);

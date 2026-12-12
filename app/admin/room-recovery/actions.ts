@@ -49,7 +49,7 @@ export async function previewRoomTransfer(hash: string): Promise<TransferResult<
   return runTransferRpc(
     "preview_approved_room_transfer",
     { p_hash: hex },
-    "No active transfer approval matches this hash and account. Check that the room is active and the approval is still valid.",
+    "No active room available for transfer matches this hash. Check that the hash is current and the room still has a different owner.",
     "Room lookup is unavailable right now. Try again.",
   );
 }
@@ -62,7 +62,7 @@ export async function completeRoomTransfer(id: string, hash: string): Promise<Tr
   return runTransferRpc(
     "complete_approved_room_transfer",
     { p_approval_id: id, p_hash: hex },
-    "This transfer approval is unavailable. Check it in Supabase, then look up the room again.",
+    "This transfer is no longer ready to confirm. Look up the room again.",
     "Woff couldn’t confirm the transfer. Check the room before retrying.",
   );
 }

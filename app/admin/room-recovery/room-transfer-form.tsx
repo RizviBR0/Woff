@@ -70,7 +70,6 @@ export function RoomTransferForm() {
       {preview ? (
         <div className="space-y-2">
           <h2 className="break-all text-xl font-semibold">Transfer /{preview.slug} to your account?</h2>
-          <p className="break-all text-sm text-muted-foreground">Approval {preview.caseReference}</p>
           <p className="text-sm text-muted-foreground">
             This replaces the recovery key, closes code joining, and ends access for the previous owner and recipients.
           </p>

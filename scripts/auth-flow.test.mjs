@@ -280,14 +280,21 @@ test("connecting Google starts a link only for a signed-in sender", async () => 
 });
 
 test("guest sessions go to sign-in before room recovery admin authorization", async () => {
-  for (const [user, expected] of [[null, "sign-in"], [guest, "sign-in"], [sender, "allowed"], [
-    { ...sender, email: "other@example.invalid" }, "disabled",
-  ]]) {
+  for (const [user, expected] of [
+    [null, "sign-in"],
+    [guest, "sign-in"],
+    [sender, "allowed"],
+    [{ ...sender, email: "other@example.invalid" }, "disabled"],
+    [{ ...sender, id: "different-account" }, "disabled"],
+  ]) {
     const { getRoomRecoveryAccess } = loadModule("../app/admin/room-recovery/access.ts", {
       "server-only": {},
       "@/lib/account-helpers": accountHelpers,
       "@/lib/auth/session": { readWoffSession: async () => user ? { user } : null },
-    }, { process: { env: { WOFF_ROOM_RECOVERY_ADMIN_EMAIL: sender.email } } });
+    }, { process: { env: {
+      WOFF_ROOM_RECOVERY_ADMIN_EMAIL: sender.email,
+      WOFF_ROOM_RECOVERY_ADMIN_USER_ID: sender.id,
+    } } });
     assert.equal(await getRoomRecoveryAccess(), expected);
   }
 });
@@ -299,7 +306,7 @@ function transferActions({ access = "allowed", rpc }) {
   }, { console: { error() {} } });
 }
 
-test("staff room lookup returns approval and input errors as serializable results", async () => {
+test("staff room lookup returns missing-room and input errors as serializable results", async () => {
   const submissions = [];
   const actions = transferActions({ rpc: async (name, params) => {
     submissions.push({ name, params });
@@ -310,9 +317,9 @@ test("staff room lookup returns approval and input errors as serializable result
   assert.match(invalid.message, /full recovery hash/);
   assert.equal(submissions.length, 0);
 
-  const noApproval = await actions.previewRoomTransfer("\\x" + "A".repeat(64));
-  assert.equal(noApproval.ok, false);
-  assert.match(noApproval.message, /No active transfer approval/);
+  const noRoom = await actions.previewRoomTransfer("\\x" + "A".repeat(64));
+  assert.equal(noRoom.ok, false);
+  assert.match(noRoom.message, /No active room available for transfer/);
   assert.equal(submissions[0].name, "preview_approved_room_transfer");
   assert.equal(submissions[0].params.p_hash, "a".repeat(64));
 });

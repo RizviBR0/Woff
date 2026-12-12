@@ -20,7 +20,7 @@ export default async function RoomRecoveryAdminPage() {
     <PublicPageShell
       narrow
       title="Transfer room ownership"
-      description="Find a room that has been approved for transfer to your account."
+      description="Find an active room by its recovery hash, then confirm the ownership transfer."
     >
       <RoomTransferForm />
     </PublicPageShell>
