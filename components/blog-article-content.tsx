@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ArrowRight, Plus } from "lucide-react";
+import { TemplateExample } from "@/components/template-example";
+import { Button } from "@/components/ui/button";
 import type { BlogPost } from "@/lib/blog";
 
 type ArticleBlock =
@@ -108,7 +111,7 @@ function InlineText({ text }: { text: string }) {
     if (link) {
       const href = link[2].trim();
       const linkClass =
-        "font-semibold text-orange-600 underline decoration-orange-500/30 underline-offset-4 hover:decoration-orange-500 dark:text-orange-400";
+        "font-medium text-foreground underline decoration-orange-500 underline-offset-4 hover:text-orange-700 dark:hover:text-orange-400";
       if (href.startsWith("/") && !href.startsWith("//")) {
         return (
           <Link key={`${part}-${index}`} href={href} className={linkClass}>
@@ -142,22 +145,19 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
   return (
     <>
       {post.takeaways?.length ? (
-        <aside className="mb-12 border-y border-orange-500/25 bg-orange-500/[0.045] px-5 py-6 sm:px-7">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
-            The short version
-          </p>
-          <ul className="mt-4 space-y-3">
+        <aside className="mb-10 border-l-2 border-[#ff5a00] pl-5 sm:pl-6">
+          <h2 className="text-lg font-semibold tracking-tight">At a glance</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-4">
             {post.takeaways.map((takeaway) => (
-              <li key={takeaway} className="flex gap-3 text-sm leading-6 text-foreground/80">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
-                <span>{takeaway}</span>
+              <li key={takeaway} className="pl-1 leading-relaxed text-foreground/80">
+                <InlineText text={takeaway} />
               </li>
             ))}
           </ul>
         </aside>
       ) : null}
 
-      <div className="article-copy">
+      <div className="article-copy text-base leading-7 text-foreground/85 sm:text-[1.08rem] sm:leading-8">
         {blocks.map((block, index) => {
           if (block.type === "heading") {
             const Tag = block.level === 2 ? "h2" : "h3";
@@ -167,8 +167,8 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
                 id={headingId(block.text)}
                 className={
                   block.level === 2
-                    ? "scroll-mt-24 border-t border-border pt-9 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl"
-                    : "scroll-mt-24 pt-4 text-xl font-bold tracking-tight text-foreground"
+                    ? "scroll-mt-28 text-pretty text-2xl font-semibold tracking-[-0.035em] text-foreground sm:text-3xl"
+                    : "scroll-mt-28 text-xl font-semibold tracking-tight text-foreground"
                 }
               >
                 {block.text}
@@ -180,12 +180,12 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
             return (
               <List
                 key={`${block.type}-${index}`}
-                className={`ml-5 space-y-2 text-[1.02rem] leading-8 text-foreground/75 ${
+                className={`ml-5 space-y-2 ${
                   block.type === "bullets" ? "list-disc" : "list-decimal"
                 }`}
               >
                 {block.items.map((item) => (
-                  <li key={item} className="pl-1 marker:font-bold marker:text-orange-500">
+                  <li key={item} className="pl-1 marker:font-medium marker:text-foreground">
                     <InlineText text={item} />
                   </li>
                 ))}
@@ -194,26 +194,22 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
           }
           if (block.type === "code") {
             return (
-              <div key={`code-${index}`} className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-lg">
-                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                  <span>{block.language || "plain text"}</span>
-                  <span>Copy-ready example</span>
-                </div>
-                <pre className="overflow-x-auto p-5 font-mono text-sm leading-6 text-zinc-200">
-                  <code>{block.code}</code>
-                </pre>
-              </div>
+              <TemplateExample
+                key={`code-${index}`}
+                title={["", "text", "txt"].includes(block.language) ? "Example" : block.language.toUpperCase()}
+                text={block.code}
+              />
             );
           }
           if (block.type === "table") {
             const [headings, ...rows] = block.rows;
             return (
-              <div key={`table-${index}`} className="overflow-x-auto rounded-2xl border">
-                <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-                  <thead className="bg-zinc-950 text-white dark:bg-white dark:text-black">
+              <div key={`table-${index}`} className="overflow-x-auto rounded-xl border">
+                <table className="w-full min-w-[560px] border-collapse text-left text-sm text-foreground">
+                  <thead className="border-b bg-muted">
                     <tr>
                       {headings?.map((cell) => (
-                        <th key={cell} className="px-4 py-3 font-semibold">{cell}</th>
+                        <th key={cell} scope="col" className="px-4 py-3 font-semibold">{cell}</th>
                       ))}
                     </tr>
                   </thead>
@@ -236,26 +232,22 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
             return (
               <aside
                 key={`cta-${index}`}
-                className="relative my-12 overflow-hidden rounded-[1.75rem] bg-zinc-950 px-6 py-7 text-white shadow-2xl sm:px-8 dark:bg-white dark:text-black"
+                className="flex flex-col items-start gap-5 border-t pt-8 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="absolute inset-y-0 left-0 w-1.5 bg-orange-500" />
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-400 dark:text-orange-600">
-                  Put it into practice
+                <p className="text-lg font-medium leading-7 tracking-tight text-foreground">
+                  <InlineText text={block.text} />
                 </p>
-                <div className="mt-3 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-                  <p className="max-w-xl text-lg font-semibold leading-7">{block.text}</p>
-                  <Link
-                    href={post.cta?.href || "/new"}
-                    className="inline-flex shrink-0 items-center justify-center rounded-full bg-orange-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-orange-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
-                  >
+                <Button asChild variant="primary" className="shrink-0">
+                  <Link href={post.cta?.href || "/new"}>
                     {post.cta?.label || "Start sharing"}
+                    <ArrowRight aria-hidden="true" size={17} />
                   </Link>
-                </div>
+                </Button>
               </aside>
             );
           }
           return (
-            <p key={`${block.text}-${index}`} className="text-[1.04rem] leading-8 text-foreground/75 sm:text-[1.08rem]">
+            <p key={`${block.text}-${index}`}>
               <InlineText text={block.text} />
             </p>
           );
@@ -264,25 +256,17 @@ export function BlogArticleContent({ post }: { post: BlogPost }) {
 
       {post.faq?.length ? (
         <section className="mt-14 border-t pt-10" aria-labelledby="faq-title">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
-            Useful answers
-          </p>
-          <h2 id="faq-title" className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h2 id="faq-title" className="text-2xl font-semibold tracking-[-0.035em] sm:text-3xl">
             Frequently asked questions
           </h2>
           <div className="mt-6 divide-y border-y">
             {post.faq.map((item) => (
-              <details key={item.question} className="group py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-bold marker:hidden [&::-webkit-details-marker]:hidden">
+              <details key={item.question} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-medium marker:hidden [&::-webkit-details-marker]:hidden">
                   <span>{item.question}</span>
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 font-mono text-lg leading-none text-orange-500 transition-transform duration-200 group-open:rotate-45"
-                  >
-                    +
-                  </span>
+                  <Plus size={19} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-45" />
                 </summary>
-                <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
+                <p className="max-w-2xl pb-5 leading-7 text-muted-foreground">
                   {item.answer}
                 </p>
               </details>

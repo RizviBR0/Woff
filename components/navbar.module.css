@@ -1,0 +1,105 @@
+.header {
+  --ease: cubic-bezier(.22, .75, .25, 1);
+  color: hsl(var(--foreground));
+  transition: color 320ms var(--ease);
+}
+
+/* Fade a separate surface so the links and logo never change position. */
+.header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: hsl(var(--background) / .92);
+  backdrop-filter: saturate(135%) blur(18px);
+  border-bottom: 1px solid hsl(var(--foreground) / .09);
+  box-shadow: 0 5px 20px rgb(0 0 0 / 4%);
+  transition: opacity 320ms var(--ease);
+}
+
+.header[data-over-photo="true"] { color: white; }
+.header[data-over-photo="true"]::before { opacity: 0; }
+.header[data-menu-open="true"]::before { background: hsl(var(--background)); }
+
+.photoLogo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transition: opacity 320ms var(--ease);
+}
+
+.header[data-over-photo="true"] .photoLogo { opacity: 1; }
+
+.account {
+  border-color: hsl(var(--foreground) / .24);
+  transition: background-color 200ms ease, border-color 280ms ease;
+}
+
+.account:hover { background: hsl(var(--foreground) / .06); }
+.header[data-over-photo="true"] .account {
+  background: rgb(255 255 255 / 6%);
+  border-color: rgb(255 255 255 / 58%);
+}
+.header[data-over-photo="true"] .account:hover { background: rgb(255 255 255 / 17%); }
+.account svg { transition: transform 240ms var(--ease); }
+.account:hover svg { transform: translate(1.5px, -1.5px); }
+
+.start { display: none; }
+
+@media (min-width: 1024px) {
+  .bar {
+    /* Balance the wider actions against the wordmark and keep space for
+       both buttons even on small laptops and signed-in accounts. */
+    grid-template-columns: 1fr auto 4.75rem minmax(18.5rem, 1fr);
+  }
+
+  .actions {
+    grid-column: 3 / -1;
+    justify-self: end;
+  }
+
+  .link { position: relative; }
+  .link::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 2px;
+    height: 2px;
+    border-radius: 2px;
+    background: #ff661f;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 240ms var(--ease);
+  }
+
+  .link:is(:hover, :focus-visible, [aria-current="page"])::after {
+    transform: scaleX(1);
+  }
+
+  /* Animate the wrapper so the button retains its own glow and press effects. */
+  .start {
+    display: block;
+    width: 8.5rem;
+    transition: opacity 280ms ease, transform 380ms var(--ease), visibility 280ms;
+  }
+
+  .start[data-visible="false"] {
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(6px);
+    transition-duration: 180ms, 220ms, 180ms;
+  }
+}
+
+@media (max-width: 1023px) {
+  .mobileMenu { animation: open-menu 220ms var(--ease); }
+  .link[aria-current="page"] { color: hsl(var(--muted-foreground)); }
+}
+
+@keyframes open-menu {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

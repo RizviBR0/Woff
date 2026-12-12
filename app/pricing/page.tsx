@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { getLaunchConfig } from "@/lib/launch-config";
-import { PublicPageShell, publicCardClass, publicPrimaryLinkClass } from "@/components/public-page-shell";
+import { getLaunchConfig, GIB, MIB } from "@/lib/launch-config";
+import {
+  PublicPageShell,
+  publicCardClass,
+  publicHeadingClass,
+  publicLinkClass,
+  publicPrimaryLinkClass,
+} from "@/components/public-page-shell";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -14,22 +21,96 @@ export const metadata: Metadata = {
 
 export default function PricingPage() {
   const config = getLaunchConfig();
-  const free = ["No signup for basic sharing or receiving", "Rooms and files expire after 48 hours", "Text, files, images, rich notes, and drawings", "50 MiB per file · 20 files per upload batch", "200 MiB per room · 400 MiB per signed-in owner"];
-  const pro = ["Custom room deadlines, with an option to leave a room open", "Custom room names, URLs, and four-digit codes", "Welcome instructions and read-only client delivery", "One saved room-settings template for repeat handoffs", "1 GiB per sender · up to 10 active Pro rooms", "Same 50 MiB file and 20-file batch limits"];
-  return <PublicPageShell eyebrow="Free sharing, optional sender tools" title="Simple plans for" accent="a clear handoff" description="Keep quick sharing free. The Pro pilot is for people who repeatedly deliver project files and instructions to clients.">
-    {!config.checkoutEnabled ? <p className="mb-8 rounded-2xl border border-orange-500/25 bg-orange-500/5 p-5 text-center text-sm leading-7"><strong>Pro checkout is not open.</strong> The features and allowances below describe the planned monthly pilot. Try a free handoff or contact us to discuss your workflow.</p> : null}
-    <div className="grid gap-6 md:grid-cols-2">
-      {[{ name: "Free", amount: "$0", unit: "for basic sharing", items: free, href: "/new", action: "Start sharing free" }, { name: "Woff Pro", amount: `$${config.proPriceUsd}`, unit: "per month, applicable tax at checkout", items: pro, href: "/checkout", action: config.checkoutEnabled ? "Review Pro and continue" : "Explore Pro" }].map((plan) => <section key={plan.name} className={`${publicCardClass} flex flex-col ${plan.name === "Woff Pro" ? "border-orange-500/30 dark:border-orange-500/30" : ""}`}>
-        <h2 className="text-xl font-bold">{plan.name}</h2><p className="mt-5 text-5xl font-extrabold tracking-tight">{plan.amount}</p><p className="mt-2 text-sm text-muted-foreground">{plan.unit}</p>
-        <ul className="my-8 flex-1 space-y-4">{plan.items.map((item) => <li key={item} className="flex items-start gap-3 text-sm leading-6"><Check className="mt-1 h-4 w-4 shrink-0 text-orange-500" /><span>{item}</span></li>)}</ul>
-        <Link href={plan.href} className={publicPrimaryLinkClass}>{plan.action}</Link>
-      </section>)}
-    </div>
-    <section className={`${publicCardClass} mt-8 space-y-5`}>
-      <h2 className="text-xl font-bold">What stays simple</h2>
-      <p className="text-sm leading-7 text-muted-foreground">Recipients can open a shared delivery without subscribing. Free rooms get a random four-digit code. When a room expires or its owner deletes it, Woff removes its files and notes. Stored files, note images, drawings, and pending uploads count toward the sender&apos;s allowance.</p>
-      <p className="text-sm leading-7 text-muted-foreground">If checkout is available, review the amount and tax before confirming. Use your account&apos;s billing controls to manage renewal. Cancellation, payment failure, and expiry deadlines are explained in your account and the terms. No annual plan or lifetime storage is offered in this pilot.</p>
-      <div className="flex flex-wrap gap-5 text-sm font-semibold text-orange-600 dark:text-orange-400"><Link href="/help">Sharing help</Link><Link href="/terms#billing">Billing terms</Link><Link href="/contact">Discuss the pilot</Link>{config.accountsEnabled ? <Link href="/sign-in">Sender sign-in</Link> : null}</div>
-    </section>
-  </PublicPageShell>;
+  const uploadLimit = `${config.maxFileBytes / MIB} MiB per file, ${config.maxBatchFiles} files per upload`;
+  const plans = [
+    {
+      name: "Free",
+      amount: "$0",
+      unit: "No account required",
+      items: [
+        "Rooms and files available for 48 hours",
+        "A random four-digit room code",
+        "Text, files, images, rich notes, and drawings",
+        uploadLimit,
+        `${config.freeRoomBytes / MIB} MiB per room, ${config.freeOwnerBytes / MIB} MiB per signed-in owner`,
+      ],
+      href: "/new",
+      action: "Start sharing free",
+    },
+    {
+      name: "Woff Pro",
+      amount: `$${config.proPriceUsd}`,
+      unit: "USD per month, plus applicable tax",
+      items: [
+        "Set room deadlines or leave a room open",
+        "Choose room names, URLs, and four-digit codes",
+        "Add welcome instructions and share read-only rooms",
+        "Save one room template for repeat handoffs",
+        uploadLimit,
+        `${config.proOwnerBytes / GIB} GiB per sender, up to ${config.maxProRooms} active Pro rooms`,
+      ],
+      href: "/checkout",
+      action: config.checkoutEnabled ? "Review Pro and continue" : "Explore Pro",
+    },
+  ];
+
+  return (
+    <PublicPageShell
+      title="Plans and sharing limits"
+      description="Open a room for free. The Pro pilot gives senders more control over client deliveries. Recipients never need a subscription."
+    >
+      {!config.checkoutEnabled && (
+        <p className="mb-8 max-w-3xl border-l-2 border-[#ff5a00] pl-4 text-sm leading-6 text-muted-foreground">
+          <strong className="font-semibold text-foreground">Pro checkout is not open.</strong>{" "}
+          The Pro features and limits below describe the planned monthly pilot.
+          You can still create a free room or contact us about the pilot.
+        </p>
+      )}
+      <div className="grid gap-5 md:grid-cols-2">
+        {plans.map((plan) => (
+          <section key={plan.name} className={`${publicCardClass} flex flex-col`}>
+            <h2 className="text-lg font-semibold tracking-tight">{plan.name}</h2>
+            <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-2 border-b pb-6">
+              <span className="text-5xl font-semibold tracking-[-0.055em]">{plan.amount}</span>
+              <span className="text-sm text-muted-foreground">{plan.unit}</span>
+            </div>
+            <ul className="mb-8 mt-6 flex-1 space-y-3">
+              {plan.items.map((item) => (
+                <li key={item} className="flex items-start gap-3 text-[15px] leading-6">
+                  <Check className="mt-1 h-4 w-4 shrink-0 text-orange-700 dark:text-orange-400" aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <Link href={plan.href} className={publicPrimaryLinkClass}>{plan.action}</Link>
+          </section>
+        ))}
+      </div>
+
+      <div className="mt-12 grid gap-8 border-t pt-10 md:grid-cols-2 md:gap-14">
+        <section>
+          <h2 className={publicHeadingClass}>Storage and expiry</h2>
+          <p className="mt-4 leading-7 text-muted-foreground">
+            Files, note images, drawings, and pending uploads count toward the
+            sender’s storage limit. Woff removes the files and notes when a room
+            expires or its owner deletes it. Keep a copy of anything you need.
+          </p>
+        </section>
+        <section>
+          <h2 className={publicHeadingClass}>Monthly billing</h2>
+          <p className="mt-4 leading-7 text-muted-foreground">
+            If checkout is available, review the amount and tax before confirming.
+            Manage renewal in your account. The billing terms cover cancellation,
+            payment failure, and expiry. This pilot has no annual plan or lifetime storage.
+          </p>
+        </section>
+      </div>
+      <nav aria-label="Plan resources" className="mt-8 flex flex-wrap gap-x-6">
+        <Link href="/help" className={publicLinkClass}>Sharing help</Link>
+        <Link href="/terms#billing" className={publicLinkClass}>Billing terms</Link>
+        <Link href="/contact" className={publicLinkClass}>Discuss the pilot</Link>
+        {config.accountsEnabled && <Link href="/sign-in" className={publicLinkClass}>Sender sign-in</Link>}
+      </nav>
+    </PublicPageShell>
+  );
 }

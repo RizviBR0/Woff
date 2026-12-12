@@ -42,7 +42,6 @@ import { rememberSpaceOwnership, rememberSpaceInvitation, migrateRoomBrowserStat
 import { roomExpiryTimestamp } from "@/lib/utils";
 import { Composer } from "./composer";
 import { EntryCard, type Entry } from "./entry-card";
-import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -104,12 +103,12 @@ const SidebarButton = forwardRef<HTMLButtonElement, SidebarButtonProps>(
               aria-label={label}
               {...props}
               className={`
-                h-auto group relative flex items-center gap-3 w-full rounded-xl transition-all duration-200
+                h-auto group relative flex items-center gap-3 w-full rounded-lg transition-colors
                 ${expanded ? "px-3 py-2.5 justify-start" : "px-0 py-2.5 justify-center"}
                 ${
                   active
-                    ? "bg-zinc-200 text-zinc-950 dark:bg-white/10 dark:text-white hover:bg-zinc-200 dark:hover:bg-white/10"
-                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
+                    ? "bg-muted text-foreground hover:bg-muted"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }
                 ${className || ""}
               `}
@@ -504,14 +503,14 @@ export function SpaceContainer({
     <div className="space-y-3 p-4">
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-semibold">Settings</h4>
-        <AnimatedThemeToggler className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted" />
+        <AnimatedThemeToggler className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </div>
       <Button variant="outline" size="sm" className="w-full justify-start gap-2" onClick={() => { closeSettings(); void handleShare(); }}><Share className="h-4 w-4" />Sharing & time limit</Button>
       {isCreator ? (
         <>
-          <Link href="/dashboard" className="block rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">Sender dashboard</Link>
+          <Link href="/dashboard" className="block rounded-lg px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Sender dashboard</Link>
           <details className="border-t pt-3">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Recovery key</summary>
+            <summary className="cursor-pointer rounded text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Recovery key</summary>
             <div className="mt-3 space-y-2.5">
               {ownerRecoveryKey && (
                 <Button
@@ -537,7 +536,7 @@ export function SpaceContainer({
     const isCurrentlyExpanded = isMobile || sidebarExpanded;
 
     return (
-      <div className="flex flex-col h-full bg-zinc-50 dark:bg-[#111113]">
+      <div className="flex h-full flex-col overflow-y-auto bg-card">
         {/* Top: Logo + Toggle */}
         <div
           className={`flex items-center ${
@@ -546,7 +545,7 @@ export function SpaceContainer({
         >
           {isCurrentlyExpanded ? (
             <div className="flex items-center gap-2">
-              <Link href={`/?room=${space.slug}`} title="Back to home">
+              <Link href={`/?room=${space.slug}`} title="Back to home" className="inline-flex rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                 <Logo
                   width={90}
                   height={28}
@@ -554,7 +553,7 @@ export function SpaceContainer({
                 />
               </Link>
               {isPro && (
-                <Badge className="bg-gradient-to-r from-purple-600 to-pink-600 dark:from-purple-500 dark:to-pink-500 text-white border-none text-[9px] font-black px-1.5 py-1 rounded-full tracking-wider leading-none shadow-[0_2px_8px_rgba(168,85,247,0.25)] select-none hover:from-purple-600 hover:to-pink-600">
+                <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">
                   PRO
                 </Badge>
               )}
@@ -567,7 +566,7 @@ export function SpaceContainer({
               onClick={() => setSidebarExpanded((prev) => !prev)}
               aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
               aria-expanded={sidebarExpanded}
-              className="hidden md:flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 transition-colors"
+              className="hidden md:flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
               {sidebarExpanded ? (
                 <PanelLeftClose className="h-4 w-4" />
@@ -578,28 +577,28 @@ export function SpaceContainer({
           )}
         </div>
 
-        <div className="mx-3 h-px bg-zinc-200 dark:bg-white/[0.06]" />
+        <div className="h-px bg-border" />
 
-        <div className={`flex flex-col gap-1.5 py-3 ${isCurrentlyExpanded ? "px-3" : "px-2"}`}>
+        <div className={`flex flex-col gap-1 py-4 ${isCurrentlyExpanded ? "px-3" : "px-2"}`}>
           {isCurrentlyExpanded ? (
             <>
-              <span className="px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
+              <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
               <Button
                 variant="outline"
                 type="button"
                 onClick={handleCopy}
-                className="h-auto flex w-full items-center justify-between gap-2 rounded-xl border border-border/70 px-3 py-2.5 font-normal hover:bg-muted"
+                className="mb-1 h-auto flex w-full items-center justify-between gap-2 rounded-lg border-border bg-background px-3 py-2.5 font-normal hover:bg-muted"
                 aria-label="Copy room code"
               >
-                <span className={`flex min-w-0 items-center gap-2 font-mono text-sm font-semibold ${customRoomUrl ? "" : "tracking-widest"}`}>
+                <span className={`flex min-w-0 items-center gap-2 font-mono text-base font-semibold ${customRoomUrl ? "" : "tracking-widest"}`}>
                   {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4 text-muted-foreground" />}
                   <span className="truncate">{space.slug}</span>
                 </span>
                 <Badge
                   variant="outline"
-                  className={`shrink-0 px-2 py-0.5 text-[10px] font-normal ${
+                  className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
                     codeOpen
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      ? "border-transparent bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
@@ -610,7 +609,7 @@ export function SpaceContainer({
                 variant="ghost"
                 type="button"
                 onClick={() => void handleShare()}
-                className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground font-normal"
+                className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
               >
                 <Share className="h-[18px] w-[18px]" />
                 Share room
@@ -620,7 +619,7 @@ export function SpaceContainer({
                   variant="ghost"
                   type="button"
                   onClick={() => void handleRecoveryAction()}
-                  className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground font-normal"
+                  className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <KeyRound className="h-[18px] w-[18px]" />
                   {ownerRecoveryKey ? "Copy recovery key" : "Recover ownership"}
@@ -655,7 +654,7 @@ export function SpaceContainer({
 
         {/* Embedded searchable files browser */}
         {isCurrentlyExpanded ? (
-          <div className="flex-1 min-h-0 py-2 flex flex-col border-t border-b border-zinc-200 dark:border-white/[0.06] my-2 overflow-hidden">
+          <div className="flex min-h-40 flex-1 flex-col overflow-hidden border-y border-border">
             <ActivitySidebar entries={entries} isOpen={true} spaceSlug={space.slug} />
           </div>
         ) : (
@@ -672,7 +671,7 @@ export function SpaceContainer({
             <Button
               variant="ghost"
               onClick={openMobileSettings}
-              className="h-auto w-full justify-start gap-3 rounded-xl px-3 py-2 text-sm text-zinc-500 transition-all duration-200 hover:bg-zinc-200/50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white font-normal"
+              className="h-10 w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Settings className="h-[18px] w-[18px] shrink-0" />
               <span className="text-sm font-medium">Settings</span>
@@ -684,9 +683,9 @@ export function SpaceContainer({
                   <Button
                     type="button"
                     variant="ghost"
-                    className={`h-auto w-full justify-start gap-3 rounded-xl px-3 py-2 text-sm text-zinc-500 transition-all duration-200 hover:bg-zinc-200/50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white font-normal ${
+                    className={`h-10 w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
                       settingsOpen
-                        ? "bg-zinc-200 text-zinc-950 dark:bg-white/10 dark:text-white hover:bg-zinc-200 dark:hover:bg-white/10"
+                        ? "bg-muted text-foreground hover:bg-muted"
                         : ""
                     }`}
                   >
@@ -733,7 +732,7 @@ export function SpaceContainer({
     <div className="min-h-screen bg-background flex">
       {/* Desktop sidebar */}
       <aside
-        className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 z-50 bg-zinc-50 dark:bg-[#111113] border-r border-zinc-200 dark:border-white/[0.06] transition-all duration-300 ease-in-out"
+        className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 z-50 bg-card border-r border-border transition-all duration-300 ease-in-out"
         style={{ width: sidebarWidth }}
       >
         {renderSidebarContent(false)}
@@ -745,7 +744,7 @@ export function SpaceContainer({
         size="icon"
         onClick={() => setMobileSidebarOpen(true)}
         aria-label="Open sidebar"
-        className="md:hidden fixed top-2 left-3 z-40 h-10 w-10 rounded-lg bg-zinc-50/90 dark:bg-[#1a1a1a]/90 backdrop-blur-md border border-zinc-200 dark:border-white/10 flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-white/5 transition-colors shadow-sm"
+        className="md:hidden fixed top-2 left-3 z-40 h-10 w-10 rounded-lg bg-card border-border text-foreground hover:bg-muted"
       >
         <Menu className="h-4 w-4" />
       </Button>
@@ -762,14 +761,14 @@ export function SpaceContainer({
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
             onClick={() => setMobileSidebarOpen(false)}
           />
-          <aside className="absolute left-0 top-0 bottom-0 w-60 bg-zinc-50 dark:bg-[#111113] border-r border-zinc-200 dark:border-white/[0.06] animate-in slide-in-from-left duration-200 flex flex-col">
-            <div className="absolute top-3 right-3 z-10">
+          <aside className="absolute left-0 top-0 bottom-0 w-60 bg-card border-r border-border animate-in slide-in-from-left duration-200 flex flex-col">
+            <div className="absolute top-2 right-2 z-10">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setMobileSidebarOpen(false)}
                 aria-label="Close sidebar"
-                className="h-7 w-7 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:bg-zinc-200/50 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+                className="h-10 w-10 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -785,7 +784,7 @@ export function SpaceContainer({
           className="flex min-h-svh flex-col transition-all duration-300"
           style={{ marginLeft: isDesktop ? sidebarWidth : 0 }}
         >
-          <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-border/60 bg-background/85 backdrop-blur-xl">
+          <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-border bg-card">
             <div className="mx-auto flex h-full max-w-4xl items-center justify-between gap-3 pl-16 pr-3 sm:gap-5 sm:pr-4 md:px-4">
               <Popover>
                 <h1 className="min-w-0 flex-1">
@@ -805,16 +804,16 @@ export function SpaceContainer({
                   sideOffset={8}
                   collisionPadding={12}
                   aria-labelledby={roomDetailsId}
-                  className="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border-border/70 p-4 shadow-xl"
+                  className="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border-border p-4 shadow-lg"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <h2 id={roomDetailsId} className="text-xs font-medium text-muted-foreground">Room details</h2>
-                    {isPro && <Badge className="rounded-md border-orange-500/20 bg-orange-500/10 px-1.5 py-0 text-[9px] font-semibold tracking-wide text-orange-600 hover:bg-orange-500/10 dark:text-orange-400">PRO</Badge>}
+                    {isPro && <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">PRO</Badge>}
                   </div>
                   <p dir="auto" className="mt-2 text-base font-semibold leading-relaxed [overflow-wrap:anywhere]">{roomName}</p>
                   <div className="mt-4 flex items-center justify-between gap-3 text-xs">
                     <span className="text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
-                    <span className={`inline-flex items-center gap-1.5 ${codeOpen ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                    <span className={`inline-flex items-center gap-1.5 ${codeOpen ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
                       <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${codeOpen ? "bg-emerald-500" : "bg-zinc-400"}`} />
                       {codeOpen ? "Code open" : "Code closed"}
                     </span>
@@ -845,7 +844,7 @@ export function SpaceContainer({
                 </PopoverContent>
               </Popover>
               <div className="flex shrink-0 items-center gap-3">
-                {expiryLabel && <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-orange-600 sm:inline-flex dark:text-orange-400"><Clock3 aria-hidden="true" className="h-3.5 w-3.5" />{expiryLabel}</span>}
+                {expiryLabel && <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground sm:inline-flex"><Clock3 aria-hidden="true" className="h-3.5 w-3.5" />{expiryLabel}</span>}
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground" role="status">
                     {connectionStatus === "connected" ? <Wifi className="h-3 w-3 text-emerald-500" /> : <WifiOff className="h-3 w-3 text-amber-500" />}
                     {connectionStatus === "connected" ? `${onlineCount} online` : connectionStatus === "connecting" ? "Connecting" : "Offline"}
@@ -853,7 +852,7 @@ export function SpaceContainer({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-10 w-10 gap-0 rounded-lg border-border/70 bg-muted/25 p-0 shadow-sm sm:h-8 sm:w-auto sm:gap-2 sm:px-3"
+                  className="h-10 w-10 gap-0 rounded-lg border-transparent bg-foreground p-0 text-background hover:bg-foreground/85 hover:text-background sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
                   onClick={handleShare}
                   aria-label="Share room"
                 >
@@ -865,7 +864,7 @@ export function SpaceContainer({
           </header>
 
           <div className="container mx-auto flex flex-1 flex-col px-4">
-            {(space.welcome_text || !canPost) && <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl rounded-xl border border-border/60 bg-muted/25 px-4 py-3">{space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}{!canPost && <p className={`${space.welcome_text ? "mt-2 " : ""}text-xs text-muted-foreground`}>Read-only room</p>}</section>}
+            {(space.welcome_text || !canPost) && <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl rounded-xl border border-border bg-card px-4 py-3">{space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}{!canPost && <p className={`${space.welcome_text ? "mt-2 " : ""}text-xs text-muted-foreground`}>Read-only room</p>}</section>}
             {(() => {
               const showCenteredComposer =
                 canPost && (!hasPosted || keepInitialComposerDuringUpload);
@@ -902,7 +901,7 @@ export function SpaceContainer({
                                   }`}
                                 >
                                   <span className="h-px flex-1 bg-orange-500/35" />
-                                  <span className="rounded-full bg-orange-500 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white shadow-sm">
+                                  <span className="px-1 py-1 text-xs font-medium text-orange-800 dark:text-orange-300">
                                     New {unseenMessageCount > 1 ? `· ${unseenMessageCount}` : ""}
                                   </span>
                                   <span className="h-px flex-1 bg-orange-500/35" />
@@ -930,7 +929,7 @@ export function SpaceContainer({
                       className={
                         showCenteredComposer
                           ? "flex flex-1 items-center justify-center py-10 sm:py-12"
-                          : "fixed bottom-0 right-0 pb-safe transition-all animate-in slide-in-from-bottom-5 duration-200 z-30 bg-gradient-to-t from-white/30 via-white/10 to-transparent dark:from-[#030303]/30 dark:via-[#030303]/10 dark:to-transparent"
+                          : "fixed bottom-0 right-0 pb-safe transition-[left] animate-in slide-in-from-bottom-5 duration-200 z-30 bg-gradient-to-t from-background via-background/90 to-transparent"
                       }
                       style={
                         showCenteredComposer
@@ -959,18 +958,11 @@ export function SpaceContainer({
                           />
                         </div>
                         {showCenteredComposer && (
-                          <div className="mt-4 text-center text-sm text-muted-foreground">
+                          <div className="mt-4 text-center text-xs leading-relaxed text-muted-foreground sm:text-[13px]">
                             Paste to create • Drop to upload • Type to write
                           </div>
                         )}
                       </div>
-                      {!showCenteredComposer && (
-                        <ProgressiveBlur
-                          height="100%"
-                          position="bottom"
-                          className="-z-10"
-                        />
-                      )}
                     </div>
                   )}
                 </>
@@ -983,7 +975,7 @@ export function SpaceContainer({
       {newItemsCount > 0 && (
         <Button
           onClick={scrollToBottom}
-          className="fixed bottom-28 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-xl h-auto"
+          className="fixed bottom-28 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-md h-auto"
         >
           <ArrowDown className="h-3.5 w-3.5" />
           {newItemsCount} new {newItemsCount === 1 ? "item" : "items"}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PublicPageShell, publicCardClass, publicPrimaryLinkClass } from "@/components/public-page-shell";
+import { HelpTopics } from "./help-topics";
+import { PublicPageShell, publicLinkClass, publicPrimaryLinkClass } from "@/components/public-page-shell";
 import { STANDARD_SPACE_RETENTION, PRO_SPACE_RETENTION, EXTENSION_FILE_RETENTION } from "@/lib/sharing-copy";
 
 export const metadata: Metadata = {
@@ -22,14 +23,21 @@ const topics = [
 ];
 
 export default function HelpPage() {
-  return <PublicPageShell eyebrow="Sharing help" title="Get your files" accent="where they need to go" description="A practical guide to sharing, keeping your own copies, and finding your way back to a room.">
-    <nav aria-label="Help topics" className="mb-10 flex flex-wrap justify-center gap-3">
-      {topics.map((topic) => <a key={topic.id} href={`#${topic.id}`} className="rounded-full border px-4 py-2 text-sm font-medium text-muted-foreground hover:border-orange-500/40 hover:text-foreground">{topic.title}</a>)}
-    </nav>
-    <div className="space-y-6">{topics.map((topic) => <section key={topic.id} id={topic.id} className={`${publicCardClass} scroll-mt-24`}>
-      <h2 className="mb-4 text-xl font-bold">{topic.title}</h2>
-      <div className="space-y-3">{topic.paragraphs.map((paragraph) => <p key={paragraph} className="text-sm leading-7 text-muted-foreground">{paragraph}</p>)}</div>
-    </section>)}</div>
-    <div className="mt-10 flex flex-wrap justify-center gap-4"><Link href="/new" className={publicPrimaryLinkClass}>Start sharing</Link><Link href="/recover" className="inline-flex items-center px-4 text-sm font-semibold text-orange-600 dark:text-orange-400">Recover room ownership</Link><Link href="/pricing" className="inline-flex items-center px-4 text-sm font-semibold text-orange-600 dark:text-orange-400">Plans and limits</Link><Link href="/contact" className="inline-flex items-center px-4 text-sm font-semibold text-orange-600 dark:text-orange-400">Contact support</Link></div>
-  </PublicPageShell>;
+  return (
+    <PublicPageShell
+      title="Sharing help"
+      description="Find answers about room access, uploads, and keeping a copy of your files."
+    >
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-20">
+        <HelpTopics topics={topics} />
+        <nav aria-label="Help shortcuts" className="flex flex-col items-start self-start border-t pt-6 lg:sticky lg:top-28">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Quick links</h2>
+          <Link href="/recover" className={publicLinkClass}>Recover room ownership</Link>
+          <Link href="/pricing" className={publicLinkClass}>Plans and limits</Link>
+          <Link href="/contact" className={publicLinkClass}>Contact support</Link>
+          <Link href="/new" className={`${publicPrimaryLinkClass} mt-6`}>Start sharing</Link>
+        </nav>
+      </div>
+    </PublicPageShell>
+  );
 }

@@ -27,7 +27,7 @@
   min-height: min(680px, calc(100svh - 48px));
   overflow: hidden;
   border: 1px solid hsl(var(--border));
-  border-radius: 28px;
+  border-radius: 18px;
   background: hsl(var(--card));
   box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.08), 0 0 0 1px hsl(var(--border) / 0.35);
 }
@@ -103,7 +103,7 @@
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(8, 7, 6, 0.45) 0%,
+    rgba(8, 7, 6, 0.66) 0%,
     transparent 20%,
     transparent 78%,
     rgba(8, 7, 6, 0.35) 100%
@@ -118,11 +118,7 @@
   align-items: center;
   justify-content: center;
   padding: 84px 44px 72px;
-  background: radial-gradient(ellipse at 100% 100%, rgba(255, 90, 0, 0.04), transparent 55%), hsl(var(--card));
-}
-
-:global(.dark) .formPanel {
-  background: radial-gradient(ellipse at 100% 100%, rgba(255, 90, 0, 0.1), transparent 55%), hsl(var(--card));
+  background: hsl(var(--card));
 }
 
 .formInner {
@@ -133,9 +129,9 @@
 }
 
 .heading {
-  font-size: clamp(23px, 2.2vw, 27px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
   line-height: 1.25;
   text-wrap: balance;
   color: hsl(var(--foreground));
@@ -260,10 +256,6 @@
 
 .submit:active {
   margin-top: 22px;
-}
-
-.primaryLink:active {
-  margin-top: 28px;
 }
 
 .roomSafety {

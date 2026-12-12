@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PublicPageShell, publicCardClass, publicPrimaryLinkClass } from "@/components/public-page-shell";
+import { ArrowRight } from "lucide-react";
+import { GuideSteps, PublicPageShell, publicHeadingClass, publicLinkClass, publicPrimaryLinkClass } from "@/components/public-page-shell";
 import { TemplateExample } from "@/components/template-example";
 
 export interface PublicSharingWorkflow {
@@ -17,35 +18,43 @@ export interface PublicSharingWorkflow {
 
 export function PublicSharingPage({ workflow }: { workflow: PublicSharingWorkflow }) {
   return (
-    <PublicPageShell {...workflow}>
-      <div className="mb-14 flex flex-wrap justify-center gap-4">
-        <Link href="/new" className={publicPrimaryLinkClass}>{workflow.action}</Link>
-        <Link href="/help" className="inline-flex min-h-11 items-center px-4 text-sm font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground">Sharing help</Link>
-      </div>
-      <section aria-label="Sharing steps" className="mb-12 grid gap-5 sm:grid-cols-3">
-        {workflow.steps.map((step, index) => (
-          <div key={step.title} className={publicCardClass}>
-            <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500/10 font-bold text-orange-500">{index + 1}</span>
-            <h2 className="mb-3 text-lg font-bold">{step.title}</h2>
-            <p className="text-sm leading-7 text-muted-foreground">{step.text}</p>
-          </div>
-        ))}
-      </section>
-      <TemplateExample title={workflow.exampleTitle} text={workflow.example} />
-      <section className="mt-12 grid gap-6 sm:grid-cols-2">
-        <div className={publicCardClass}>
-          <h2 className="mb-4 text-xl font-bold">Useful for</h2>
-          <ul className="list-disc space-y-3 pl-5 text-sm leading-7 text-muted-foreground">{workflow.useCases.map((useCase) => <li key={useCase}>{useCase}</li>)}</ul>
+    <PublicPageShell
+      title={`${workflow.title} ${workflow.accent}`}
+      description={workflow.description}
+      actions={
+        <>
+          <Link href="/new" className={publicPrimaryLinkClass}>
+            {workflow.action} <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </Link>
+          <Link href="/help" className={publicLinkClass}>Sharing help</Link>
+        </>
+      }
+    >
+      <GuideSteps steps={workflow.steps} />
+      <div className="grid gap-10 lg:grid-cols-[1.3fr_1fr] lg:gap-16">
+        <TemplateExample title={workflow.exampleTitle} text={workflow.example} />
+        <div className="space-y-8">
+          <section>
+            <h2 className={publicHeadingClass}>When to use it</h2>
+            <ul className="mt-4 list-disc space-y-2 pl-5 text-[15px] leading-7 text-muted-foreground">
+              {workflow.useCases.map((useCase) => <li key={useCase}>{useCase}</li>)}
+            </ul>
+          </section>
+          <section>
+            <h2 className={publicHeadingClass}>Before you share</h2>
+            <p className="mt-4 text-[15px] leading-7 text-muted-foreground">{workflow.boundary}</p>
+            <p className="mt-4 text-[15px] leading-7 text-muted-foreground">
+              Free rooms expire 48 hours after creation. Pro owners can choose a different
+              deadline in Share. Check the room’s top bar before sharing.
+            </p>
+          </section>
         </div>
-        <div className={publicCardClass}>
-          <h2 className="mb-4 text-xl font-bold">Before you share</h2>
-          <p className="text-sm leading-7 text-muted-foreground">{workflow.boundary}</p>
-          <p className="mt-4 text-sm leading-7 text-muted-foreground">Free rooms expire 48 hours after creation. Pro owners can choose a different deadline in Share. Check the room&apos;s top bar before sharing.</p>
-        </div>
-      </section>
-      <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm font-semibold text-orange-600 dark:text-orange-400">
-        <Link href="/online-notepad">Online notepad</Link><Link href="/for-freelancers">Project handoffs</Link><Link href="/pricing">Plans and limits</Link>
       </div>
+      <nav aria-label="Related tools" className="mt-12 flex flex-wrap gap-x-6 border-t pt-6">
+        <Link href="/online-notepad" className={publicLinkClass}>Online notepad</Link>
+        <Link href="/for-freelancers" className={publicLinkClass}>Project handoffs</Link>
+        <Link href="/pricing" className={publicLinkClass}>Plans and limits</Link>
+      </nav>
     </PublicPageShell>
   );
 }

@@ -63,15 +63,14 @@ export default async function AccountPage({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
-      <main className="relative mx-auto max-w-4xl px-4 py-12 sm:py-16">
-        <div className="pointer-events-none absolute left-1/3 top-0 h-72 w-72 rounded-full bg-[#ff5a00]/5 blur-[100px]" />
+      <main id="main-content" className="relative mx-auto max-w-4xl px-4 py-12 sm:py-16">
         <div className="relative">
           <div className="flex flex-wrap items-start justify-between gap-5 mb-8">
             <div>
               <div className="flex items-center gap-2 text-sm text-[#ff5a00] mb-3">
                 <ShieldCheck className="h-4 w-4" /> Sender account
               </div>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+              <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.05em]">
                 Your sharing workspace
               </h1>
               <p className="mt-3 text-muted-foreground">
@@ -118,7 +117,7 @@ export default async function AccountPage({
             </p>
           )}
           {!verified ? (
-            <div className="rounded-[22px] border bg-card p-7 sm:p-8 shadow-sm transition-all duration-200 hover:shadow-md">
+            <div className="rounded-2xl border bg-card p-7 sm:p-8 shadow-sm transition-all duration-200 hover:shadow-md">
               <div className="flex items-center gap-3.5 mb-4">
                 <div className="w-11 h-11 rounded-xl bg-[#ff5a00]/10 dark:bg-[#ff5a00]/15 text-[#ff5a00] flex items-center justify-center shrink-0 border border-[#ff5a00]/20">
                   <ShieldCheck className="h-5 w-5" />
@@ -143,7 +142,7 @@ export default async function AccountPage({
             <>
               <div className="grid gap-5 sm:grid-cols-2">
                 {/* Storage Card */}
-                <div className="rounded-[22px] border bg-card p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-amber-500/30 flex flex-col justify-between">
+                <div className="rounded-2xl border bg-card p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-amber-500/30 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center gap-3.5">
                       <div className="w-11 h-11 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0 border border-amber-500/20">
@@ -166,7 +165,7 @@ export default async function AccountPage({
                     </div>
                     <div className="mt-4 h-1.5 rounded-full bg-muted overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-[#ff5a00] rounded-full transition-all duration-300"
+                        className="h-full bg-[#ff5a00] rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.min(100, (storageCharged / Math.max(1, account.storage_limit_bytes)) * 100)}%`,
                         }}
@@ -180,7 +179,7 @@ export default async function AccountPage({
                 </div>
 
                 {/* Rooms Card */}
-                <div className="rounded-[22px] border bg-card p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-[#ff5a00]/30 flex flex-col justify-between">
+                <div className="rounded-2xl border bg-card p-6  flex flex-col justify-between">
                   <div>
                     <div className="flex items-center gap-3.5">
                       <div className="w-11 h-11 rounded-xl bg-[#ff5a00]/10 dark:bg-[#ff5a00]/15 text-[#ff5a00] flex items-center justify-center shrink-0 border border-[#ff5a00]/20">
@@ -213,7 +212,7 @@ export default async function AccountPage({
                   </div>
                 </div>
               </div>
-              <section className="mt-6 rounded-[22px] border bg-card p-6 sm:p-7 shadow-sm transition-all duration-200 hover:shadow-md">
+              <section className="mt-6 rounded-2xl border bg-card p-6 sm:p-7 shadow-sm transition-all duration-200 hover:shadow-md">
                 <div className="flex flex-wrap items-start justify-between gap-5">
                   <div>
                     <h2 className="text-xl font-bold">

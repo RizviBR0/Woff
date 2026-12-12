@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Clock3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { BlogArticleContent } from "@/components/blog-article-content";
@@ -26,6 +26,7 @@ function formatDate(value: string) {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "UTC",
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
@@ -128,165 +129,120 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       }
     : null;
 
+  const outline = (
+    <nav aria-label="Article sections">
+      <ol className="divide-y">
+        {headings.map(({ id, title }) => (
+          <li key={id}>
+            <a
+              href={`#${id}`}
+              className="block py-3 text-sm leading-5 text-muted-foreground transition-colors hover:text-orange-700 dark:hover:text-orange-400"
+            >
+              {title}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
       <Navbar />
-      <main id="main-content">
+      <main id="main-content" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-10 sm:px-8 sm:py-14">
         <article>
-          <header className="border-b pt-24 sm:pt-28">
-            <div className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
-              <nav aria-label="Breadcrumb" className="mb-10">
-                <Link
-                  href="/blog"
-                  className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground transition hover:text-orange-600"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  All field notes
-                </Link>
-              </nav>
-
-              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-end">
-                <div className="max-w-4xl">
-                  <div className="mb-5 flex flex-wrap items-center gap-2">
-                    {post.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full border border-orange-500/25 bg-orange-500/[0.06] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                  <h1 className="text-balance text-3xl font-extrabold leading-[1.15] tracking-[-0.035em] sm:text-4xl lg:text-5xl">
-                    {post.title}
-                  </h1>
-                  <p className="mt-5 max-w-3xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-                    {post.excerpt}
-                  </p>
-                </div>
-
-                <div className="border-l-2 border-orange-500 pl-5 font-mono text-[11px] leading-6 text-muted-foreground">
-                  <p className="font-bold uppercase tracking-[0.14em] text-foreground">
-                    Woff field note
-                  </p>
-                  <p className="mt-2">
-                    Published <time dateTime={post.date}>{formatDate(post.date)}</time>
-                  </p>
-                  {post.updatedDate ? (
-                    <p>Updated <time dateTime={post.updatedDate}>{formatDate(post.updatedDate)}</time></p>
-                  ) : null}
-                  <p className="inline-flex items-center gap-1.5">
-                    <Clock3 className="h-3.5 w-3.5" /> {readingTime} min read
-                  </p>
-                  <div className="mt-3 flex items-center gap-2 border-t pt-3">
-                    {post.author.avatarUrl ? (
-                      <Image
-                        src={post.author.avatarUrl}
-                        alt=""
-                        width={28}
-                        height={28}
-                        className="rounded-full"
-                      />
-                    ) : null}
-                    <span>Written by {post.author.name}</span>
-                  </div>
-                </div>
-              </div>
+          <header className="border-b border-foreground/30 pb-8 sm:pb-10">
+            <Link
+              href="/blog"
+              className="group inline-flex items-center gap-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
+              All field notes
+            </Link>
+            <h1 className="mt-6 max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-[-0.05em] sm:mt-9 sm:text-5xl lg:text-6xl">
+              {post.title}
+            </h1>
+            <p className="mt-5 max-w-3xl text-pretty text-lg leading-relaxed text-muted-foreground sm:text-xl">
+              {post.excerpt}
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted-foreground">
+              <span className="flex items-center gap-2 font-medium text-foreground">
+                {post.author.avatarUrl && (
+                  <Image
+                    src={post.author.avatarUrl}
+                    alt=""
+                    width={28}
+                    height={28}
+                    className="rounded-full"
+                  />
+                )}
+                {post.author.name}
+              </span>
+              <span>{readingTime} min read</span>
+              <span>Published <time dateTime={post.date}>{formatDate(post.date)}</time></span>
+              {post.updatedDate && post.updatedDate !== post.date && (
+                <span>Updated <time dateTime={post.updatedDate}>{formatDate(post.updatedDate)}</time></span>
+              )}
             </div>
           </header>
 
-          {post.coverImageUrl ? (
-            <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-              <div className="relative aspect-[16/8] overflow-hidden rounded-[1.5rem] bg-muted sm:rounded-[2rem]">
-                <Image
-                  src={post.coverImageUrl}
-                  alt={post.coverAlt || post.title}
-                  fill
-                  sizes="(max-width: 1280px) 100vw, 1280px"
-                  className="object-cover"
-                  priority
-                />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/35 to-transparent" />
-              </div>
-            </div>
-          ) : null}
-
-          <div className="mx-auto grid max-w-7xl gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[220px_minmax(0,760px)_1fr] lg:px-8 lg:py-20">
-            <aside className="hidden lg:block">
-              <div className="sticky top-24 border-l pl-5">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                  In this note
-                </p>
-                <nav aria-label="Article outline" className="mt-4 space-y-3">
-                  {headings.map((heading) => (
-                    <a
-                      key={heading.id}
-                      href={`#${heading.id}`}
-                      className="block text-xs leading-5 text-muted-foreground transition hover:text-orange-600"
-                    >
-                      {heading.title}
-                    </a>
-                  ))}
-                </nav>
-              </div>
-            </aside>
-
-            <div className="min-w-0">
+          <div className="grid gap-8 pb-14 pt-5 sm:pb-20 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-16 lg:pt-12 xl:gap-24">
+            {headings.length > 0 && (
+              <aside className="lg:sticky lg:top-28 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100svh-9rem)] lg:overflow-y-auto">
+                <details className="group border-b lg:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between py-3 font-semibold [&::-webkit-details-marker]:hidden">
+                    In this article
+                    <ChevronDown aria-hidden="true" className="h-5 w-5 transition-transform group-open:rotate-180" />
+                  </summary>
+                  {outline}
+                </details>
+                <div className="hidden lg:block">
+                  <h2 className="mb-2 text-sm font-semibold">In this article</h2>
+                  {outline}
+                  <a href="#main-content" className="mt-3 inline-flex items-center gap-2 py-2 text-sm font-medium hover:underline">
+                    Back to top
+                    <ArrowUp aria-hidden="true" className="h-4 w-4 text-[#ff5a00]" />
+                  </a>
+                </div>
+              </aside>
+            )}
+            <div className="mx-auto w-full min-w-0 max-w-[45rem] [overflow-wrap:anywhere] lg:col-start-1 lg:row-start-1">
               <BlogArticleContent post={post} />
+              <p className="mt-10 text-sm text-muted-foreground">
+                Topics &nbsp; <span className="text-foreground">{post.tags.join(" · ")}</span>
+              </p>
             </div>
-
-            <aside className="hidden xl:block">
-              <div className="sticky top-24 rounded-2xl border bg-muted/25 p-5">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-orange-600 dark:text-orange-400">
-                  The Woff rule
-                </p>
-                <p className="mt-3 text-sm font-semibold leading-6">
-                  Use the lightest tool that keeps the context clear.
-                </p>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  Quick handoffs belong in a quick space. Durable records belong in a durable system.
-                </p>
-              </div>
-            </aside>
           </div>
         </article>
 
-        <section className="border-y bg-zinc-950 py-14 text-white dark:bg-zinc-900" aria-labelledby="related-heading">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex items-end justify-between gap-6">
-              <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-orange-400">
-                  Continue reading
-                </p>
-                <h2 id="related-heading" className="mt-2 text-3xl font-extrabold tracking-tight">
-                  Related field notes
-                </h2>
-              </div>
-              <Link href="/blog" className="hidden text-sm font-bold text-orange-400 sm:inline">
-                Browse all
-              </Link>
+        {relatedPosts.length > 0 && (
+          <section className="border-t border-foreground/30 py-10" aria-labelledby="related-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-4">
+              <h2 id="related-heading" className="text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">
+                Related articles
+              </h2>
+              <Link href="/blog" className="text-sm font-medium underline-offset-4 hover:underline">All field notes</Link>
             </div>
-            <div className="mt-8 grid gap-px overflow-hidden rounded-2xl bg-white/15 md:grid-cols-3">
+            <div className="mt-6 divide-y">
               {relatedPosts.map((related) => (
                 <Link
                   key={related.slug}
                   href={`/blog/${related.slug}`}
-                  className="group bg-zinc-950 p-6 transition hover:bg-zinc-900"
+                  className="group grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-2 py-6 sm:grid-cols-[10rem_1fr_auto]"
                 >
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                    {formatDate(related.date)} · {getReadingTime(related)} min
-                  </p>
-                  <h3 className="mt-4 text-lg font-bold leading-6 group-hover:text-orange-400">
-                    {related.title}
-                  </h3>
-                  <span className="mt-6 inline-flex items-center gap-1 text-xs font-bold text-orange-400">
-                    Read note
+                  <time dateTime={related.date} className="col-span-full text-sm text-muted-foreground sm:col-span-1">
+                    {formatDate(related.date)}
+                  </time>
+                  <h3 className="text-lg font-medium leading-snug tracking-tight sm:text-xl">{related.title}</h3>
+                  <span className="flex items-center gap-5 text-sm text-muted-foreground">
+                    <span className="hidden md:block">{getReadingTime(related)} min read</span>
+                    <ArrowRight aria-hidden="true" className="h-5 w-5 transition group-hover:translate-x-1 group-hover:text-[#ff5a00]" />
                   </span>
                 </Link>
               ))}
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
       <Footer />
 

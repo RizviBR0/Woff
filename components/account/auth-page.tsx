@@ -60,11 +60,11 @@ export async function AuthPage({ mode, params }: {
         </header>
         <aside className={styles.artPanel} aria-hidden="true">
           <Image
-            src={signingUp ? "/auth/sign-up-art.webp" : "/auth/sign-in-art.webp"}
+            src={signingUp ? "/scenes/forest.webp" : "/scenes/ridge.webp"}
             alt=""
             fill
             priority
-            sizes="(max-width: 760px) 100vw, 50vw"
+            sizes="(max-width: 768px) 100vw, 50vw"
             className={styles.art}
           />
         </aside>

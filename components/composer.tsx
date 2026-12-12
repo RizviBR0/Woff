@@ -27,6 +27,8 @@ import {
   recordRoomEvent,
 } from "@/lib/actions";
 import { authorizeUpload, supabaseBrowser } from "@/lib/supabase-browser";
+import { validateFiles } from "@/lib/validate-files";
+import { takeUpload } from "@/lib/pending-upload";
 import { formatBytes } from "@/lib/utils";
 import {
   extractVideoMetadataAndPoster,
@@ -40,6 +42,9 @@ const DrawingCanvas = dynamic(
   () => import("./digital-canvas").then((module) => module.DrawingCanvas),
   { ssr: false },
 );
+
+const toolButtonClass =
+  "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60 sm:px-2.5";
 
 interface ComposerProps {
   spaceId: string;
@@ -63,8 +68,6 @@ type BatchState = {
   error?: string;
 };
 
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_BATCH_FILES = 20;
 const CONCURRENT_UPLOADS = 3;
 let uploadLibrary: Promise<typeof import("tus-js-client")> | undefined;
 const loadUploadLibrary = () => (uploadLibrary ||= import("tus-js-client").catch((error) => { uploadLibrary = undefined; throw error; }));
@@ -299,19 +302,6 @@ export function Composer({
       clearPreviews();
     };
   }, [clearPreviews, spaceId]);
-
-  const validateFiles = useCallback((files: File[]) => {
-    if (!files.length) throw new Error("Choose at least one file");
-    if (files.length > MAX_BATCH_FILES) {
-      throw new Error(`Upload at most ${MAX_BATCH_FILES} files at once`);
-    }
-    const empty = files.find((file) => file.size <= 0);
-    if (empty) throw new Error(`${empty.name} is empty`);
-    const tooLarge = files.find((file) => file.size > MAX_FILE_BYTES);
-    if (tooLarge) {
-      throw new Error(`${tooLarge.name} exceeds the 50 MB file limit`);
-    }
-  }, []);
 
   const uploadOne = useCallback(
     async (
@@ -660,7 +650,6 @@ export function Composer({
       onUpdateEntry,
       spaceId,
       uploadOne,
-      validateFiles,
     ],
   );
 
@@ -816,16 +805,20 @@ export function Composer({
         isSavingDrawingRef.current = false;
       }
     },
-    [batch?.status, runUpload, validateFiles],
+    [batch?.status, runUpload],
   );
 
   useEffect(() => {
-    const pending = (window as any).__pending_dragged_files as File[] | undefined;
-    if (pending?.length) {
-      delete (window as any).__pending_dragged_files;
-      receiveFiles(pending);
-    }
-  }, [receiveFiles]);
+    // React can replay mount effects. Let cleanup run before consuming files
+    // so a discarded composer can't start and immediately abort the upload.
+    let disposed = false;
+    queueMicrotask(() => {
+      if (disposed) return;
+      const pending = takeUpload(spaceId);
+      if (pending?.length) receiveFiles(pending);
+    });
+    return () => { disposed = true; };
+  }, [receiveFiles, spaceId]);
 
   const isModalOrOverlayActive = useCallback(() => {
     if (drawingOpen) return true;
@@ -938,52 +931,14 @@ export function Composer({
     <>
       <div
         ref={containerRef}
-        className={`group relative transition-all duration-300 ${
-          centered
-            ? "overflow-hidden rounded-[28px] border border-black/10 bg-white/95 shadow-[0_20px_65px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#0b0b0b]/80 dark:shadow-[0_24px_80px_rgba(0,0,0,0.4)]"
-            : "rounded-[24px] border border-zinc-200/85 bg-white/90 px-3.5 py-2.5 shadow-xl shadow-black/5 backdrop-blur-xl hover:border-zinc-300 hover:shadow-2xl hover:shadow-black/10 dark:border-zinc-800/80 dark:bg-zinc-950/90 dark:hover:border-zinc-700/80"
-        } ${
-          isDragging
-            ? "border-orange-500 ring-4 ring-orange-500/10"
-            : ""
-        }`}
+        className={`relative rounded-2xl border bg-card transition-colors focus-within:border-foreground/60 ${
+          centered ? "overflow-hidden" : "px-2 py-2 shadow-sm sm:px-3.5"
+        } ${isDragging ? "border-orange-500" : "border-border"}`}
       >
-        {centered && (
-          <>
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.12),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.08),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.06),transparent_30%)] dark:bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.22),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.18),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.12),transparent_30%)]" />
-            <svg
-              className="pointer-events-none absolute left-0 top-0 z-10 h-48 w-48"
-              viewBox="0 0 192 192"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M 1,192 L 1,29 A 28,28 0 0,1 29,1 L 192,1"
-                stroke="url(#composer-orange-glow)"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <defs>
-                <linearGradient
-                  id="composer-orange-glow"
-                  x1="0"
-                  y1="0"
-                  x2="192"
-                  y2="192"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop offset="0%" stopColor="#f97316" stopOpacity="0.7" />
-                  <stop offset="55%" stopColor="#f59e0b" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </>
-        )}
-
         {isDragging && (
           <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-6 backdrop-blur">
-            <div className="rounded-3xl border-2 border-dashed border-orange-500 bg-background px-10 py-8 text-center shadow-2xl">
-              <p className="text-base font-semibold text-orange-600">Drop files to upload</p>
+            <div className="rounded-2xl border-2 border-dashed border-orange-500 bg-card px-10 py-8 text-center">
+              <p className="text-lg font-semibold tracking-tight">Drop files to upload</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Release anywhere in this space
               </p>
@@ -996,11 +951,11 @@ export function Composer({
           createPortal(
             <div className="fixed inset-0 z-[9998] flex h-dvh w-screen items-center justify-center bg-background/80 p-6 backdrop-blur-sm">
               <div
-                className="w-full max-w-sm rounded-3xl border bg-background p-6 text-center shadow-2xl"
+                className="w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-lg"
                 role="status"
                 aria-live="polite"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-600">
+                <div className="mx-auto flex h-8 w-8 items-center justify-center text-orange-600 dark:text-orange-400">
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
                 <p className="mt-4 text-base font-semibold">
@@ -1025,18 +980,18 @@ export function Composer({
 
         {batch && (
           <div
-            className={`relative z-20 rounded-xl border border-border bg-background/80 p-3 ${
-              centered ? "mx-5 mt-5 sm:mx-7" : "mb-2"
+            className={`relative z-20 rounded-xl border border-border bg-background p-3 ${
+              centered ? "mx-3 mt-3 sm:mx-7 sm:mt-5" : "mb-2"
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold">
                   {batch.status === "failed"
                     ? "Upload failed"
                     : `Uploading ${batch.files.length} ${batch.files.length === 1 ? "file" : "files"}`}
                 </p>
-                <p className="truncate text-[11px] text-muted-foreground">
+                <p className="break-words text-xs text-muted-foreground">
                   {batch.status === "failed"
                     ? batch.error
                     : `${batch.progress}% · ${formatBytes(
@@ -1049,7 +1004,7 @@ export function Composer({
                   <button
                     type="button"
                     onClick={retryUpload}
-                    className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-background"
+                    className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-muted"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Retry
@@ -1058,7 +1013,7 @@ export function Composer({
                 <button
                   type="button"
                   onClick={() => void cancelUpload()}
-                  className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-background"
+                  className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {batch.status === "uploading" ? (
                     <Square className="h-3.5 w-3.5" />
@@ -1094,7 +1049,7 @@ export function Composer({
                 e.preventDefault();
               }}
               onClick={handleWrapSelectionWithCode}
-              className="flex items-center gap-1.5 rounded-full bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-white shadow-2xl ring-1 ring-white/20 backdrop-blur-md transition hover:scale-105 hover:bg-neutral-900 active:scale-95 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+              className="flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-xs font-semibold text-background shadow-sm transition-colors hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               title="Format as code block (```)"
             >
               <Code2 className="h-3.5 w-3.5 text-orange-500" />
@@ -1146,10 +1101,10 @@ export function Composer({
           rows={centered ? 4 : 2}
           maxLength={50_000}
           placeholder={centered ? "What's on your mind?" : "Write something…"}
-          className={`relative z-10 w-full resize-none bg-transparent outline-none overflow-y-auto ${
+          className={`relative z-10 block w-full resize-none overflow-y-auto bg-transparent text-foreground caret-orange-600 outline-none placeholder:text-muted-foreground dark:caret-orange-400 ${
             centered
-              ? "min-h-[180px] px-8 pb-3 pt-7 text-lg leading-relaxed text-neutral-900 placeholder:text-neutral-500/50 sm:px-10 sm:pt-8 sm:text-xl dark:text-white dark:placeholder:text-white/35"
-              : "min-h-[42px] px-1 py-1 text-[15px] leading-relaxed text-zinc-850 caret-orange-500 placeholder:text-zinc-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              ? "min-h-[180px] px-5 pb-3 pt-5 text-base leading-7 sm:px-7 sm:pt-7 sm:text-lg"
+              : "min-h-[42px] px-2 py-1 text-base leading-[22px] sm:text-[15px]"
           }`}
           aria-label="Message"
         />
@@ -1157,15 +1112,15 @@ export function Composer({
         <div
           className={`relative z-20 flex items-center justify-between gap-2 ${
             centered
-              ? "border-t border-black/[0.06] px-5 pb-4 pt-3 sm:px-7 dark:border-white/[0.08]"
+              ? "border-t border-border p-2 sm:px-4 sm:py-3"
               : "pt-1"
           }`}
         >
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 sm:gap-1">
             <button
               type="button"
               onClick={() => { warmUploadLibrary(); photoInputRef.current?.click(); }}
-              className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-500 transition hover:bg-orange-500/10 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400"
+              className={toolButtonClass}
               aria-label="Upload photos and videos"
               title="Photos & videos"
             >
@@ -1175,7 +1130,7 @@ export function Composer({
             <button
               type="button"
               onClick={() => { warmUploadLibrary(); fileInputRef.current?.click(); }}
-              className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-500 transition hover:bg-orange-500/10 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400"
+              className={toolButtonClass}
               aria-label="Upload files"
             >
               <Paperclip className="h-4 w-4" />
@@ -1185,11 +1140,11 @@ export function Composer({
               type="button"
               onClick={() => setDrawingOpen(true)}
               disabled={Boolean(noteCreationStage)}
-              className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-500 transition hover:bg-orange-500/10 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400"
+              className={toolButtonClass}
               aria-label="Open drawing canvas"
             >
               <PenLine className="h-4 w-4" />
-              <span className="hidden md:inline">Draw</span>
+              <span className="hidden lg:inline">Draw</span>
             </button>
             <button
               type="button"
@@ -1198,18 +1153,18 @@ export function Composer({
               }}
               onClick={handleWrapSelectionWithCode}
               disabled={Boolean(noteCreationStage) || isPosting}
-              className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-500 transition hover:bg-orange-500/10 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400"
+              className={toolButtonClass}
               aria-label="Format as code block"
               title="Code block (```)"
             >
               <Code2 className="h-4 w-4" />
-              <span className="hidden md:inline">Code</span>
+              <span className="hidden lg:inline">Code</span>
             </button>
             <button
               type="button"
               onClick={() => void createNote()}
               disabled={Boolean(noteCreationStage) || isPosting}
-              className="flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-500 transition hover:bg-orange-500/10 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60 dark:text-zinc-400 dark:hover:text-orange-400"
+              className={toolButtonClass}
               aria-label="Create note"
             >
               {noteCreationStage ? (
@@ -1217,7 +1172,7 @@ export function Composer({
               ) : (
                 <FileText className="h-4 w-4" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden lg:inline">
                 {noteCreationStage ? "Opening…" : "Note"}
               </span>
             </button>
@@ -1226,7 +1181,8 @@ export function Composer({
             type="button"
             onClick={() => void sendText()}
             disabled={!text.trim() || isPosting || Boolean(noteCreationStage)}
-            className="cta-button-glow flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(255,90,0,0.2)] transition hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
+            aria-label="Send"
+            className="cta-button-glow flex h-10 min-w-10 items-center justify-center gap-2 rounded-xl px-2 text-[13px] font-semibold text-white shadow-[0_4px_12px_rgba(255,90,0,0.2)] transition hover:scale-[1.02] active:scale-[0.98] disabled:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground sm:px-4"
           >
             {isPosting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span className="hidden sm:inline">Send</span>

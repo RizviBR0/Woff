@@ -1,32 +1,25 @@
-import { ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { SHARING_FAQS } from "@/lib/sharing-copy";
+import { PublicDisclosure } from "./public-page-shell";
 
 export function SharingFaq() {
   return (
-    <section id="sharing-faq" aria-labelledby="sharing-faq-title" className="border-t border-border bg-background px-4 py-20 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-10 text-center">
-          <span className="inline-flex rounded-full border border-orange-500/25 bg-orange-500/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-            Before you share
-          </span>
-          <h2 id="sharing-faq-title" className="mt-6 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
-            Quick sharing. Clear expectations.
-          </h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Woff helps you send files quickly. Here&apos;s how long your shares last and how to keep a copy.
-          </p>
-        </div>
-        <div className="space-y-3">
-          {SHARING_FAQS.map(({ question, answer }, index) => (
-            <details key={question} open={index === 0} className="group rounded-2xl border border-border bg-card/60 open:border-orange-500/30">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-5 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-base [&::-webkit-details-marker]:hidden">
-                {question}
-                <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-orange-500 transition-transform group-open:rotate-180" />
-              </summary>
-              <p className="px-5 pb-5 text-sm leading-relaxed text-muted-foreground">{answer}</p>
-            </details>
-          ))}
-        </div>
+    <section id="sharing-faq" aria-labelledby="sharing-faq-title" className="grid scroll-mt-20 gap-8 border-t py-16 sm:py-24 lg:grid-cols-[2fr_3fr]">
+      <div>
+        <h2 id="sharing-faq-title" className="text-4xl font-semibold tracking-[-0.055em] sm:text-5xl">
+          Sharing FAQ<span className="text-[#ff5a00]">.</span>
+        </h2>
+        <Link href="/help" className="mt-4 inline-flex items-center gap-2 py-2 text-sm font-semibold hover:underline hover:underline-offset-4">
+          Visit the help center <ArrowRight aria-hidden size={16} />
+        </Link>
+      </div>
+      <div className="divide-y border-y">
+        {SHARING_FAQS.map(({ question, answer }) => (
+          <PublicDisclosure key={question} title={question}>
+            <p>{answer}</p>
+          </PublicDisclosure>
+        ))}
       </div>
     </section>
   );

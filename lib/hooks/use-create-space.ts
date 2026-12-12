@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createSpace, type Space } from "@/lib/actions";
 import { rememberSpaceOwnership } from "@/lib/space-recovery";
+import { stageUpload } from "@/lib/pending-upload";
 
 export function useCreateSpace() {
   const [isCreating, setIsCreating] = useState(false);
@@ -32,7 +33,7 @@ export function useCreateSpace() {
     };
   }, []);
 
-  const createAndNavigate = useCallback(async (): Promise<Space | null> => {
+  const createAndNavigate = useCallback(async (files?: File[]): Promise<Space | null> => {
     if (creatingRef.current) return null;
     creatingRef.current = true;
     setIsCreating(true);
@@ -40,6 +41,7 @@ export function useCreateSpace() {
     try {
       const space = await createSpace();
       rememberSpaceOwnership(space);
+      if (files?.length) stageUpload(space.id, files);
       router.push(`/${space.slug}`);
       return space;
     } catch (err) {

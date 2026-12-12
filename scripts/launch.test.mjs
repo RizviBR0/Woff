@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { standaloneNoteHtml, readNoteImage } from '../lib/portable-note.ts';
+import { validateFiles } from '../lib/validate-files.ts';
+import { stageUpload, takeUpload } from '../lib/pending-upload.ts';
 import { getLaunchConfig } from '../lib/launch-config.ts';
 import { rememberSpaceOwnership, rememberSpaceInvitation, readSpaceInvitation, readSpaceRecoveryKey } from '../lib/space-recovery.ts';
 import { cleanupExpiredContent, cleanupRoomQueue, removeRoomStoragePrefix } from '../supabase/functions/_shared/storage-cleanup.ts';
@@ -19,6 +21,16 @@ const slugModuleUrl = compiledModuleUrl('../lib/room-slug.ts');
 const linksSource = readFileSync(new URL('../lib/room-links.ts', import.meta.url), 'utf8').replace('"@/lib/room-slug"', JSON.stringify(slugModuleUrl));
 const linksCompiled = ts.transpileModule(linksSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
 const { extractInvitationPath, roomSharePath, noteSharePath } = await import(`data:text/javascript;base64,${Buffer.from(linksCompiled).toString('base64')}`);
+
+test('files chosen on the homepage open once and only in the room created for them', () => {
+  const files = [new File(['photo'], 'example.jpg')];
+  stageUpload('new-room', files);
+  assert.equal(takeUpload('new-room'), files);
+  assert.equal(takeUpload('new-room'), undefined);
+  stageUpload('new-room', files);
+  assert.equal(takeUpload('other-room'), undefined);
+  assert.equal(takeUpload('new-room'), undefined);
+});
 
 test('bounded direct delivery rejects cached or unspecified response policies', () => {
   assert.equal(canUseBoundedStorageRedirect('max-age=0'), true);
@@ -268,4 +280,15 @@ test('scheduled cleanup retries both queues independently and keeps unrelated ro
   assert.equal((await cleanupExpiredContent(admin)).failedOperationCount,0);
   assert.deepEqual(queues.deleted_spaces_queue,[]);
   assert.deepEqual([...storage.files],[unrelated]);
+});
+
+test('home and room file selection enforce published batch and file limits', () => {
+  const { maxFileBytes, maxBatchFiles } = getLaunchConfig();
+  const item = { name: 'sample.webp', size: maxFileBytes };
+  assert.doesNotThrow(() => validateFiles([item]));
+  assert.doesNotThrow(() => validateFiles(Array(maxBatchFiles).fill({ ...item, size: 1 })));
+  assert.throws(() => validateFiles(Array(maxBatchFiles + 1).fill(item)), /at most/);
+  assert.throws(() => validateFiles([item, { ...item, size: 0 }]), /empty/);
+  assert.throws(() => validateFiles([{ ...item, size: maxFileBytes + 1 }]), /exceeds/);
+  assert.throws(() => validateFiles([]), /at least one file/);
 });
