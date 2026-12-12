@@ -195,12 +195,9 @@ export function SpaceContainer({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [qrCodeUrl, setQrCodeUrl] = useState<string>("");
-  const qrGenerationRef = useRef(0);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
   const [ownerRecoveryKey, setOwnerRecoveryKey] = useState("");
-  const [shareHost, setShareHost] = useState("woff.space");
   const [inviteToken, setInviteToken] = useState(space.invite_token || "");
   const [accessBusy, setAccessBusy] = useState(false);
 
@@ -212,7 +209,6 @@ export function SpaceContainer({
   const [isDesktop, setIsDesktop] = useState(false);
 
   useEffect(() => {
-    setShareHost(window.location.host);
     const mq = window.matchMedia("(min-width: 768px)");
     setIsDesktop(mq.matches);
     const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
@@ -229,7 +225,7 @@ export function SpaceContainer({
     effectiveExpiry && clientNow !== null && Date.parse(effectiveExpiry) <= clientNow,
   );
   const canPost = !roomExpired && (isCreator || (space.can_write ?? space.delivery_mode !== "read_only"));
-  const sharePath = roomSharePath(space.slug, inviteToken);
+  const shareUrl = typeof window === "undefined" ? "" : window.location.origin + roomSharePath(space.slug, inviteToken);
 
   useEffect(() => {
     let cancelled = false;
@@ -458,30 +454,6 @@ export function SpaceContainer({
     setMobileSidebarOpen(false);
     setMobileSettingsOpen(true);
   };
-
-  const generateQRCode = useCallback(async (url: string) => {
-    const request = ++qrGenerationRef.current;
-    try {
-      const QRCode = (await import("qrcode")).default;
-      const qrUrl = await QRCode.toDataURL(url, {
-        margin: 2,
-        width: 256,
-        color: {
-          dark: "#000000",
-          light: "#FFFFFF",
-        },
-      });
-      if (request === qrGenerationRef.current) setQrCodeUrl(qrUrl);
-    } catch (error) {
-      console.error("Error generating QR code:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!shareModalOpen) return;
-    setQrCodeUrl("");
-    void generateQRCode(`${window.location.origin}${sharePath}`);
-  }, [generateQRCode, shareModalOpen, sharePath]);
 
   const handleShare = useCallback(async () => {
     try {
@@ -987,10 +959,19 @@ export function SpaceContainer({
         space={space}
         shareModalOpen={shareModalOpen}
         setShareModalOpen={setShareModalOpen}
-        qrCodeUrl={qrCodeUrl}
-        shareHost={shareHost}
-        sharePath={sharePath}
-        sharingControls={<RoomSharingControls space={space} isCreator={isCreator} codeOpen={codeOpen} onAccessChange={updateRoomAccess} onRotateCode={changeRoomCode} onRevokeAccess={rotateInvitation} onIdentityChange={changeRoomIdentity} />}
+        shareUrl={shareUrl}
+        sharingControls={
+          <RoomSharingControls
+            space={space}
+            shareUrl={shareUrl}
+            isCreator={isCreator}
+            codeOpen={codeOpen}
+            onAccessChange={updateRoomAccess}
+            onRotateCode={changeRoomCode}
+            onRevokeAccess={rotateInvitation}
+            onIdentityChange={changeRoomIdentity}
+          />
+        }
         settingsContent={renderSettingsContent(() => setMobileSettingsOpen(false))}
         deleteDialogOpen={deleteDialogOpen}
         setDeleteDialogOpen={setDeleteDialogOpen}

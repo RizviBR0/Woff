@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import {
   createEntry,
   createNoteEntry,
@@ -931,10 +932,44 @@ export function Composer({
     <>
       <div
         ref={containerRef}
-        className={`relative rounded-2xl border bg-card transition-colors focus-within:border-foreground/60 ${
-          centered ? "overflow-hidden" : "px-2 py-2 shadow-sm sm:px-3.5"
-        } ${isDragging ? "border-orange-500" : "border-border"}`}
+        className={`relative border transition-colors focus-within:border-orange-500/60 ${
+          centered
+            ? "overflow-hidden rounded-[28px] border-black/10 bg-white/95 shadow-[0_20px_65px_rgba(0,0,0,0.08)] dark:border-white/[0.12] dark:bg-[#0b0b0b]/80 dark:shadow-[0_24px_80px_rgba(0,0,0,0.4)]"
+            : "rounded-2xl border-border bg-card px-2 py-2 shadow-sm sm:px-3.5"
+        } ${isDragging ? "ring-2 ring-orange-500" : ""}`}
       >
+        {centered && (
+          <>
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.12),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.08),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.06),transparent_30%)] dark:bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.22),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.18),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.12),transparent_30%)]" />
+            <svg
+              className="pointer-events-none absolute left-0 top-0 z-10 h-48 w-48"
+              viewBox="0 0 192 192"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M 1,192 L 1,29 A 28,28 0 0,1 29,1 L 192,1"
+                stroke="url(#composer-orange-glow)"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <defs>
+                <linearGradient
+                  id="composer-orange-glow"
+                  x1="0"
+                  y1="0"
+                  x2="192"
+                  y2="192"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#f97316" stopOpacity="0.7" />
+                  <stop offset="55%" stopColor="#f59e0b" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </>
+        )}
+
         {isDragging && (
           <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-6 backdrop-blur">
             <div className="rounded-2xl border-2 border-dashed border-orange-500 bg-card px-10 py-8 text-center">
@@ -1177,16 +1212,17 @@ export function Composer({
               </span>
             </button>
           </div>
-          <button
+          <Button
+            variant="primary"
             type="button"
             onClick={() => void sendText()}
             disabled={!text.trim() || isPosting || Boolean(noteCreationStage)}
             aria-label="Send"
-            className="cta-button-glow flex h-10 min-w-10 items-center justify-center gap-2 rounded-xl px-2 text-[13px] font-semibold text-white shadow-[0_4px_12px_rgba(255,90,0,0.2)] transition hover:scale-[1.02] active:scale-[0.98] disabled:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground sm:px-4"
+            className="h-10 min-w-10 gap-2 px-2 text-[13px] font-semibold disabled:text-orange-950 disabled:opacity-80 disabled:before:opacity-30 disabled:[text-shadow:none] dark:disabled:text-orange-50 sm:px-4"
           >
             {isPosting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span className="hidden sm:inline">Send</span>
-          </button>
+          </Button>
         </div>
 
         <input

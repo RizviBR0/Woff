@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
   KeyRound,
   Loader2,
-  Share,
+  Link2,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,9 +32,7 @@ interface SpaceModalsProps {
   space: Space;
   shareModalOpen: boolean;
   setShareModalOpen: (open: boolean) => void;
-  qrCodeUrl: string;
-  shareHost: string;
-  sharePath: string;
+  shareUrl: string;
   sharingControls: ReactNode;
   settingsContent: ReactNode;
   deleteDialogOpen: boolean;
@@ -50,9 +47,7 @@ export function SpaceModals({
   space,
   shareModalOpen,
   setShareModalOpen,
-  qrCodeUrl,
-  shareHost,
-  sharePath,
+  shareUrl,
   sharingControls,
   settingsContent,
   deleteDialogOpen,
@@ -69,11 +64,9 @@ export function SpaceModals({
   const [recoveryKey, setRecoveryKey] = useState("");
   const [isRecovering, setIsRecovering] = useState(false);
   const shareDialogRef = useRef<HTMLDivElement>(null);
-  const shareUrl = typeof window !== "undefined"
-    ? `${window.location.origin}${sharePath}`
-    : `https://${shareHost}${sharePath}`;
+  const linkInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setCopied(false); }, [shareUrl]);
+  useEffect(() => { setCopied(false); }, [shareUrl, shareModalOpen]);
 
   useEffect(() => {
     return () => {
@@ -87,7 +80,6 @@ export function SpaceModals({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      toast.success("Link copied to clipboard");
       void recordRoomEvent(space.id, "share_initiated");
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = setTimeout(() => {
@@ -95,7 +87,8 @@ export function SpaceModals({
         copiedTimerRef.current = null;
       }, 2000);
     } catch {
-      toast.error("Failed to copy link");
+      linkInput.current?.select();
+      toast.error("Copy the selected invitation link manually.");
     }
   };
 
@@ -158,38 +151,37 @@ export function SpaceModals({
             event.preventDefault();
             shareDialogRef.current?.focus({ preventScroll: true });
           }}
-          className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 max-w-[500px] flex-col gap-0 overflow-hidden rounded-3xl border border-zinc-200 bg-white p-0 shadow-[0_32px_120px_-24px_rgba(0,0,0,0.4)] outline-none dark:border-white/10 dark:bg-[#141416] [&>button:last-child]:right-5 [&>button:last-child]:top-5 [&>button:last-child]:flex [&>button:last-child]:h-8 [&>button:last-child]:w-8 [&>button:last-child]:items-center [&>button:last-child]:justify-center [&>button:last-child]:rounded-full [&>button:last-child]:bg-transparent [&>button:last-child]:hover:bg-muted">
-          <DialogHeader className="shrink-0 border-b border-zinc-100 px-5 py-5 pr-14 text-left sm:px-6 sm:pr-16 dark:border-white/[0.06]">
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-500/15 bg-orange-500/[0.08] text-orange-600 dark:text-orange-400">
-                <Share className="h-5 w-5" strokeWidth={1.8} />
-              </span>
-              <div>
-                <DialogTitle className="text-xl font-semibold tracking-tight">Share room</DialogTitle>
-                <DialogDescription className="mt-1 text-xs leading-relaxed">Bring someone into your space.</DialogDescription>
-              </div>
-            </div>
+          className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] min-w-0 max-w-[488px] flex-col gap-0 overflow-hidden rounded-[22px] bg-card p-0 text-card-foreground shadow-2xl outline-none [&>button:last-child]:right-3 [&>button:last-child]:top-3 [&>button:last-child]:grid [&>button:last-child]:size-10 [&>button:last-child]:place-items-center [&>button:last-child]:rounded-xl [&>button:last-child]:hover:bg-muted sm:[&>button:last-child]:right-4 sm:[&>button:last-child]:top-4">
+          <DialogHeader className="shrink-0 px-5 pb-4 pt-5 text-left sm:px-6 sm:pb-5 sm:pt-6">
+            <DialogTitle className="text-xl font-semibold tracking-tight">Share room</DialogTitle>
+            <DialogDescription className="sr-only">
+              Copy the invitation link or scan the QR code to join this room.
+            </DialogDescription>
           </DialogHeader>
-
-          <div className="min-h-0 min-w-0 space-y-5 overflow-y-auto overscroll-contain p-5 sm:p-6">
-            <div className="flex items-center gap-3 rounded-2xl border border-orange-500/15 bg-orange-50/50 p-3.5 sm:gap-4 sm:p-4 dark:bg-orange-500/[0.035]">
-              <div className="shrink-0 text-center">
-                <div className="flex h-[88px] w-[88px] items-center justify-center rounded-xl border border-black/[0.06] bg-white p-2 sm:h-[112px] sm:w-[112px]">
-                  {qrCodeUrl ? (
-                    <Image src={qrCodeUrl} alt="Scan to join this room" width={96} height={96} className="h-full w-full" unoptimized />
-                  ) : <Loader2 className="h-5 w-5 animate-spin text-orange-500" />}
-                </div>
-                <p className="mt-2 text-[10px] font-medium text-muted-foreground">Scan to join</p>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-2 sm:px-6">
+            <div className="flex items-center gap-2 py-1">
+              <div className="relative min-w-0 flex-1">
+                <Link2 aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="space-share-link"
+                  aria-label="Invitation link"
+                  ref={linkInput}
+                  readOnly
+                  value={shareUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="h-11 min-w-0 truncate rounded-xl bg-muted/60 pl-9 text-[13px] shadow-none focus:text-clip"
+                />
               </div>
-              <div className="min-w-0 flex-1">
-                <label htmlFor="space-share-link" className="text-sm font-semibold">Invitation link</label>
-                <p className="mb-2.5 mt-0.5 text-[11px] leading-relaxed text-muted-foreground">A direct way into this room.</p>
-                <Input id="space-share-link" readOnly value={shareUrl} onFocus={(event) => event.currentTarget.select()} className="h-9 w-full min-w-0 truncate rounded-lg border-zinc-200/80 bg-white/80 px-2.5 font-mono text-[11px] shadow-none focus-visible:ring-orange-500/40 dark:border-white/10 dark:bg-black/15" />
-                <Button type="button" size="sm" onClick={handleCopyLink} className={`mt-2 h-9 w-full gap-2 rounded-lg text-xs font-semibold transition-colors ${copied ? "bg-emerald-600 hover:bg-emerald-700" : "bg-[#ff5a00] hover:bg-[#e85100]"} text-white`} aria-live="polite">
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? "Copied" : "Copy link"}
-                </Button>
-              </div>
+              <Button
+                variant="primary"
+                type="button"
+                onClick={handleCopyLink}
+                className="h-11 w-[108px] shrink-0 gap-2 px-2 text-[13px] sm:w-[120px] sm:text-sm"
+                aria-live="polite"
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                {copied ? "Copied" : "Copy link"}
+              </Button>
             </div>
             {sharingControls}
           </div>
