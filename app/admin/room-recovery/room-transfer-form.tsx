@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { publicCardClass } from "@/components/public-page-shell";
 import { rememberSpaceOwnership } from "@/lib/space-recovery";
-import { completeRoomTransfer, previewRoomTransfer } from "./actions";
+import { completeRoomTransfer, previewRoomTransfer, type CompletedTransfer, type TransferPreview } from "./actions";
 
 export function RoomTransferForm() {
   const [hash, setHash] = useState("");
-  const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewRoomTransfer>>>();
-  const [completed, setCompleted] = useState<Awaited<ReturnType<typeof completeRoomTransfer>>>();
+  const [preview, setPreview] = useState<TransferPreview>();
+  const [completed, setCompleted] = useState<CompletedTransfer>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -23,14 +23,26 @@ export function RoomTransferForm() {
     try {
       if (preview) {
         const result = await completeRoomTransfer(preview.approvalId, hash);
-        rememberSpaceOwnership({ ...result.space, recovery_key: result.recoveryKey });
-        setCompleted(result);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        const { space, recoveryKey } = result.data;
+        rememberSpaceOwnership({ ...space, recovery_key: recoveryKey });
+        setCompleted(result.data);
         setHash("");
       } else {
-        setPreview(await previewRoomTransfer(hash));
+        const result = await previewRoomTransfer(hash);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        setPreview(result.data);
       }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Something went wrong. Try again.");
+    } catch {
+      setError(preview
+        ? "Woff couldn’t confirm the transfer. Check the room before retrying."
+        : "Room lookup is unavailable right now. Try again.");
     } finally {
       setPending(false);
     }
@@ -73,7 +85,10 @@ export function RoomTransferForm() {
             spellCheck={false}
             maxLength={68}
             value={hash}
-            onChange={(event) => setHash(event.currentTarget.value)}
+            onChange={(event) => {
+              setHash(event.currentTarget.value);
+              setError("");
+            }}
             disabled={pending}
           />
         </div>

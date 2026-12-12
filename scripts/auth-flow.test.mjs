@@ -292,6 +292,55 @@ test("guest sessions go to sign-in before room recovery admin authorization", as
   }
 });
 
+function transferActions({ access = "allowed", rpc }) {
+  return loadModule("../app/admin/room-recovery/actions.ts", {
+    "./access": { getRoomRecoveryAccess: async () => access },
+    "@/lib/supabase": { createServerSupabaseClient: async () => ({ rpc }) },
+  }, { console: { error() {} } });
+}
+
+test("staff room lookup returns approval and input errors as serializable results", async () => {
+  const submissions = [];
+  const actions = transferActions({ rpc: async (name, params) => {
+    submissions.push({ name, params });
+    return { data: null, error: null };
+  } });
+  const invalid = await actions.previewRoomTransfer("\\x1234");
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.message, /full recovery hash/);
+  assert.equal(submissions.length, 0);
+
+  const noApproval = await actions.previewRoomTransfer("\\x" + "A".repeat(64));
+  assert.equal(noApproval.ok, false);
+  assert.match(noApproval.message, /No active transfer approval/);
+  assert.equal(submissions[0].name, "preview_approved_room_transfer");
+  assert.equal(submissions[0].params.p_hash, "a".repeat(64));
+});
+
+test("staff transfer keeps access checks and does not expose database errors", async () => {
+  const hash = "b".repeat(64);
+  const id = "00000000-0000-4000-8000-000000000001";
+  const unauthorized = transferActions({
+    access: "sign-in",
+    rpc: async () => assert.fail("Unauthenticated request reached the database"),
+  });
+  assert.match((await unauthorized.previewRoomTransfer(hash)).message, /configured admin account/);
+
+  const submissions = [];
+  const actions = transferActions({ rpc: async (name, params) => {
+    submissions.push({ name, params });
+    return { data: null, error: { code: "fixture_failure", message: "internal payload" } };
+  } });
+  assert.match((await actions.completeRoomTransfer("invalid-id", hash)).message, /Look up the room again/);
+  assert.equal(submissions.length, 0);
+  const failure = await actions.completeRoomTransfer(id, hash);
+  assert.equal(failure.ok, false);
+  assert.match(failure.message, /Check the room before retrying/);
+  assert.doesNotMatch(failure.message, /internal payload/);
+  assert.equal(submissions[0].name, "complete_approved_room_transfer");
+  assert.equal(submissions[0].params.p_approval_id, id);
+});
+
 test("sign-out accepts same-origin forms with a null Origin and blocks cross-site requests", async () => {
   const origins = [];
   const { POST } = loadModule("../app/api/auth/sign-out/route.ts", {
