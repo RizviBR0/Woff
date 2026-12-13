@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { validateFiles } from "@/lib/validate-files";
 import { Button } from "@/components/ui/button";
 import { useCreateSpace } from "@/lib/hooks/use-create-space";
+import { HomeUpload, type FileSelection } from "./home-upload";
 import styles from "./hero.module.css";
 
 function hasFiles(event: DragEvent) {
@@ -16,7 +17,7 @@ export function HomeSharing() {
   const { createAndNavigate, isCreating } = useCreateSpace();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [selection, setSelection] = useState<FileSelection | null>(null);
   const busy = useRef(false);
 
   const start = useCallback(async (files?: FileList | null) => {
@@ -31,10 +32,19 @@ export function HomeSharing() {
       }
     }
     busy.current = true;
-    if (batch) setUploading(true);
-    if (!(await createAndNavigate(batch))) {
+    if (batch) {
+      setSelection({
+        label: batch.length === 1 ? batch[0].name : `${batch.length} files`,
+        bytes: batch.reduce((total, file) => total + file.size, 0),
+        phase: "creating",
+      });
+    }
+    const room = await createAndNavigate(batch);
+    if (!room) {
       busy.current = false;
-      setUploading(false);
+      setSelection(null);
+    } else if (batch) {
+      setSelection(current => current && { ...current, phase: "opening" });
     }
   }, [createAndNavigate]);
 
@@ -67,7 +77,8 @@ export function HomeSharing() {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
         busy.current = false;
-        setUploading(false);
+        clear();
+        setSelection(null);
       }
     };
 
@@ -128,14 +139,7 @@ export function HomeSharing() {
         <Clock3 size={15} aria-hidden />
         Free rooms expire after 48 hours.
       </p>
-      {(dragging || uploading) && (
-        <div role="status" className={`${uploading ? "" : "pointer-events-none"} fixed inset-0 z-[60] grid place-items-center bg-black/75 p-4 text-center text-white backdrop-blur-md`}>
-          <div className="flex h-full w-full flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-white/60">
-            {uploading ? <Loader2 size={36} className="animate-spin" aria-hidden /> : <Upload size={36} aria-hidden />}
-            <p className="text-2xl font-medium tracking-tight">{uploading ? "Opening your room…" : "Drop files to start sharing"}</p>
-          </div>
-        </div>
-      )}
+      {(dragging || selection) && <HomeUpload selection={selection} />}
     </>
   );
 }

@@ -1,0 +1,232 @@
+.overlay {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ink: #202124;
+  --quiet: #595b61;
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 16px;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  background: rgb(249 248 244 / 89%);
+  backdrop-filter: blur(16px) saturate(.68);
+  overscroll-behavior: contain;
+  touch-action: none;
+  outline: none;
+}
+
+.overlay[open] { display: grid; place-items: center; }
+.overlay::backdrop { background: transparent; }
+.overlay[data-phase="drag"] { pointer-events: none; }
+
+:global(.dark) .overlay {
+  --ink: #f7f7f5;
+  --quiet: #bbbcc1;
+  background: rgb(18 20 23 / 88%);
+}
+
+.content {
+  width: min(100%, 380px);
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: clamp(18px, 3.5vh, 28px);
+  text-align: center;
+  padding-bottom: min(4vh, 38px);
+}
+
+.status { width: 100%; min-width: 0; }
+.status h2 {
+  font-size: clamp(22px, 4vw, 26px);
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+.status p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 9px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--quiet);
+  letter-spacing: -.01em;
+}
+.status bdi {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.status span { flex: none; font-variant-numeric: tabular-nums; }
+.status span::before { content: "·"; margin-inline: 8px; }
+
+/* The pocket and the pages move around a common fold at the bottom. */
+.scene {
+  position: relative;
+  width: min(260px, 66vw, 48dvh);
+  aspect-ratio: 250 / 190;
+  pointer-events: none;
+}
+
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: 86% 6% -4%;
+  background: radial-gradient(ellipse closest-side, #72320340, transparent);
+}
+:global(.dark) .scene::before {
+  background: radial-gradient(ellipse closest-side, #080706b0, transparent);
+}
+
+.folder {
+  position: absolute;
+  inset: 38% 18% 5%;
+  perspective: 410px;
+}
+
+.back, .cover, .pages, .sheet, .pages::before {
+  position: absolute;
+  inset: 0;
+  transform-origin: center bottom;
+  border-radius: 8% / 12%;
+}
+
+.back {
+  top: 14%;
+  background: linear-gradient(175deg, #ffa13f, #ec5305 38%, #a73200 85%);
+  box-shadow: inset 0 1px 1px #ffdfa1, 0 5px 12px #60220024;
+}
+
+.pages { inset: -10% 8% 10%; }
+.pages::before, .sheet {
+  background: linear-gradient(165deg, #fff 5%, #fffaf1 55%, #ead8bb);
+  box-shadow: 0 1px 2px #59340c23, 0 3px 9px #4b290f21, inset 0 0 0 1px #50341614;
+  border-radius: 6% / 8%;
+}
+.pages::before {
+  content: "";
+  background: linear-gradient(155deg, #ffeac3, #f8c994);
+  transform: rotate(-9deg) translateY(-3%);
+}
+.sheet {
+  display: grid;
+  justify-items: center;
+  transform: rotate(5deg);
+}
+.sheet::before {
+  content: "";
+  position: absolute;
+  inset: 13% 41% auto 10%;
+  height: 4%;
+  border-radius: 3px;
+  color: #e0dbd3;
+  background: currentColor;
+  box-shadow: 0 10px currentColor;
+}
+
+.cover {
+  top: 29%;
+  border-radius: 7% 7% 9% 9% / 14% 14% 19% 19%;
+  background:
+    linear-gradient(158deg, #fff4 0%, transparent 44%),
+    linear-gradient(175deg, #ff9a30 4%, #ff7219 43%, #ff5207 94%);
+  box-shadow: inset 0 1.5px 1px #ffe9bda8, inset 0 -2px 3px #9b240036,
+    0 -2px 4px #a7410826, 0 7px 12px -5px #ef510347;
+  transform: rotateX(-14deg);
+}
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: #fffcf0;
+  mask: url("/logo_dark.svg") center / 32% auto no-repeat;
+}
+
+.arrow { display: none; }
+[data-phase="drag"] .sheet { transform: rotate(3deg); }
+[data-phase="drag"] .sheet::before { display: none; }
+[data-phase="drag"] .arrow {
+  display: block;
+  align-self: center;
+  width: 23%;
+  height: auto;
+  color: #ee5b14;
+}
+[data-phase="drag"] .pages { transform: translateY(-32%); }
+[data-phase="drag"] .cover { transform: rotateX(-36deg); }
+
+.flight { position: absolute; inset: 0; }
+.flight svg {
+  width: 100%;
+  height: 100%;
+  color: #848484;
+}
+.plane {
+  position: absolute;
+  top: 0;
+  right: 1%;
+  width: 25%;
+  aspect-ratio: 1.18;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay[data-enter] { animation: reveal 180ms ease-out; }
+  .overlay[data-enter] .content { animation: arrive 360ms var(--ease-out); }
+  [data-phase="drag"] .pages { animation: hover 1.6s ease-in-out infinite; }
+  [data-phase="creating"] .pages, [data-phase="opening"] .pages {
+    animation: file 570ms cubic-bezier(.22, .8, .29, 1);
+  }
+  [data-phase="creating"] .cover, [data-phase="opening"] .cover {
+    animation: closePocket 530ms var(--ease-out) 120ms backwards;
+  }
+  .flight svg { animation: trace 440ms ease-out 130ms backwards; }
+  .flight path { animation: fly 860ms linear infinite; }
+  .plane {
+    animation: launch 620ms backwards, sail 2.8s 620ms ease-in-out infinite;
+  }
+
+  @keyframes reveal { from { opacity: 0; } }
+  @keyframes arrive { from { transform: translateY(9px) scale(.96); } }
+  @keyframes hover {
+    0%, 100% { transform: translateY(-32%); }
+    50% { transform: translateY(-40%); }
+  }
+  @keyframes file {
+    from { transform: translateY(-36%) rotate(-4deg); }
+    65% { transform: translateY(5%) rotate(1deg); }
+    to { transform: translateY(0); }
+  }
+  @keyframes closePocket {
+    from { transform: rotateX(-36deg); }
+    60% { transform: rotateX(-8deg); }
+    to { transform: rotateX(-14deg); }
+  }
+  @keyframes trace {
+    from { clip-path: inset(0 70% 0 0); opacity: 0; }
+    to { clip-path: inset(0 18% 0 0); opacity: 1; }
+  }
+  @keyframes fly { to { stroke-dashoffset: -10px; } }
+  @keyframes launch {
+    from {
+      transform: translate(-190%, 104%) rotate(-14deg) scale(.32);
+      opacity: 0;
+      animation-timing-function: cubic-bezier(.42, 0, .58, .82);
+    }
+    47% {
+      transform: translate(-63%, -8%) rotate(22deg) scale(.9);
+      opacity: 1;
+      animation-timing-function: cubic-bezier(.24, .4, .38, 1);
+    }
+    71% { transform: translate(-14%, 8%) rotate(9deg) scale(1.03); }
+    to { transform: translate(0, 0); }
+  }
+  @keyframes sail {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(6%, -12%) rotate(6deg); }
+  }
+}
