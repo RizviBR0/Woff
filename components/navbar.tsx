@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Loader2, Menu, X } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -30,7 +29,7 @@ export function Navbar() {
   const { isCreating, createAndNavigate } = useCreateSpace();
   const signedIn = useVerifiedSender();
   const home = pathname === "/";
-  const overPhoto = home && !scrolled && !open;
+  const atTop = home && !scrolled && !open;
   const showStart = !home || pastStart;
 
   useEffect(() => {
@@ -106,13 +105,12 @@ export function Navbar() {
     <header
       ref={header}
       className={`${styles.header} inset-x-0 top-0 z-50 ${home ? "fixed" : "sticky"}`}
-      data-over-photo={overPhoto}
+      data-at-top={atTop}
       data-menu-open={open}
     >
       <nav aria-label="Primary" className={`${styles.bar} mx-auto flex h-[68px] max-w-[1560px] items-center justify-between px-4 text-sm min-[380px]:px-5 sm:h-20 sm:px-[5%] lg:grid`}>
         <Link href="/" aria-label="Woff home" onClick={() => setOpen(false)} className="relative inline-flex w-[76px] shrink-0 items-center min-[380px]:w-[84px] sm:w-[100px]">
           <Logo width={105} height={30} className="w-full" />
-          {home && <Image src="/logo_dark.svg" width={105} height={30} alt="" priority className={styles.photoLogo} />}
         </Link>
         <div className="hidden items-center gap-7 lg:flex xl:gap-9">{navigation}</div>
         <div className={`${styles.actions} flex shrink-0 items-center gap-1 min-[380px]:gap-2 sm:gap-3`}>
@@ -142,7 +140,7 @@ export function Navbar() {
             {open ? <X aria-hidden /> : <Menu aria-hidden />}
           </button>
         </div>
-        <div hidden={!open} id="woff-mobile-navigation" className={`${styles.mobileMenu} absolute inset-x-0 top-full max-h-[calc(100dvh-80px)] overflow-auto border-b bg-background px-5 pb-6 pt-1 text-base text-foreground shadow-lg lg:hidden`}>
+        <div hidden={!open} id="woff-mobile-navigation" data-lenis-prevent className={`${styles.mobileMenu} absolute inset-x-0 top-full max-h-[calc(100dvh-80px)] overflow-auto border-b bg-background px-5 pb-6 pt-1 text-base text-foreground shadow-lg lg:hidden`}>
           {navigation}
           <div className="mt-6">{createButton(open)}</div>
         </div>

@@ -121,7 +121,7 @@ export function HomeSharing() {
           className={styles.browse}
         >
           <Upload size={18} aria-hidden />
-          <span><span className="hidden sm:inline">Drop or </span><span className="sm:lowercase">Choose files</span></span>
+          <span><span className="hidden min-[821px]:inline">Drop or </span><span className="min-[821px]:lowercase">Choose files</span></span>
         </button>
       </div>
       <p className={styles.expiry}>

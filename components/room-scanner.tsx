@@ -68,6 +68,7 @@ export function RoomScanner({
   return (
     <dialog
       ref={dialog}
+      data-lenis-prevent
       aria-labelledby="scan-title"
       onCancel={onClose}
       className="m-auto w-[min(92vw,420px)] rounded-2xl bg-card p-6 text-foreground backdrop:bg-black/70"

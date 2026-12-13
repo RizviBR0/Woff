@@ -1,0 +1,158 @@
+/* The orange folds meet at the nose. Keep their faces separate from the
+   scroll transform so the paper can bank as the pointer crosses the desk. */
+.flightPosition {
+  z-index: 2;
+  position: absolute;
+  width: min(8.1vw, 122px);
+  top: -1%;
+  right: -5.5%;
+  aspect-ratio: 1.18;
+  pointer-events: none;
+}
+
+.flight {
+  position: absolute;
+  inset: 0;
+  perspective: 560px;
+  transform-style: preserve-3d;
+  transition: rotate 480ms var(--ease-out);
+}
+
+.trail {
+  position: absolute;
+  width: 121%;
+  height: auto;
+  left: -97%;
+  top: 74%;
+  transform-origin: top right;
+  transform: rotate(-26deg);
+  opacity: .92;
+}
+
+.plane {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(3px 12px 7px rgb(93 48 12 / 21%));
+  transform: rotate(4deg) rotateX(9deg) rotateY(-9deg);
+}
+
+.plane span {
+  position: absolute;
+  inset: 0;
+}
+
+.farWing {
+  clip-path: polygon(0 39%, 100% 0, 32% 56%);
+  background: linear-gradient(145deg, #ffbb65 4%, #ff812e 41%, #fa5c05 75%);
+}
+
+.crease {
+  clip-path: polygon(31% 55%, 100% 0, 41% 88%);
+  background: linear-gradient(63deg, #852107 17%, #cd3d02 54%, #f27321);
+}
+
+.fold {
+  clip-path: polygon(41% 88%, 43% 61%, 100% 0);
+  background: linear-gradient(55deg, #ff8438, #de4204 52%, #ed6a17);
+}
+
+.nearWing {
+  clip-path: polygon(42% 61%, 100% 0, 81% 98%);
+  background: linear-gradient(135deg, #ffcd77 17%, #ff9d40 52%, #ff6712 78%, #ff5001);
+}
+
+:global(.dark) .plane {
+  filter: drop-shadow(4px 14px 9px rgb(0 0 0 / 46%));
+}
+
+.pencilPosition {
+  position: absolute;
+  width: clamp(19px, 1.75vw, 27px);
+  height: 79%;
+  left: 108%;
+  top: 12%;
+  pointer-events: none;
+}
+
+.pencil {
+  --rest-angle: 10deg;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  transform-origin: center bottom;
+  transform: rotate(var(--rest-angle));
+  filter: drop-shadow(2px 2px 1px rgb(60 38 5 / 18%)) drop-shadow(6px 9px 5px rgb(53 39 24 / 23%));
+}
+
+.pencil[data-landed] { transition: transform 280ms var(--ease-out); }
+
+.eraser {
+  height: 8%;
+  margin-inline: 2%;
+  border-radius: 32% 32% 5% 5% / 18% 18% 4% 4%;
+  background: linear-gradient(90deg, #c35f52, #fa9c8b 15%, #ffbaac 33%, #f69383 68%, #b8524a);
+  box-shadow: inset 0 2px 1px #ffcfbe, inset 0 -2px 3px #ad4f4b;
+}
+
+.ferrule {
+  height: 11%;
+  border-radius: 13% / 5%;
+  z-index: 1;
+  margin: -2px -3%;
+  background:
+    repeating-linear-gradient(180deg, #fff6, transparent 1px, #0005 2px, transparent 3px, transparent 4px) top / 100% 34% no-repeat,
+    repeating-linear-gradient(0deg, #0006, white 1px, transparent 2px, transparent 4px) bottom / 100% 36% no-repeat,
+    linear-gradient(90deg, #898881, #f8f8ee 12%, #9d9b8d 22%, #fff 35%, #d7d6d0 54%, #76746f 80%, #b5b6af 96%, #6b6658);
+  box-shadow: 0 1px 1px #8e5d2f, inset 0 1px 1px #fff9;
+}
+
+.shaft {
+  flex: 1;
+  position: relative;
+  background: linear-gradient(90deg, #cc6800, #ff9921 5%, #ffc04b 17%, #ffdb65 20%, #ffcf39 22%, #ffb012 58%, #ffa200 60%, #dc6d00 64%, #ec8006 89%, #ac4b04);
+}
+
+.point {
+  position: relative;
+  height: 13%;
+  margin-top: -16%;
+  clip-path: polygon(0 7%, 10% 1%, 22% 8%, 45% 0, 64% 7%, 83% 1%, 100% 7%, 53% 100%, 47% 100%);
+  background: linear-gradient(90deg, #c78546, #f0bd7c 18%, #ffe4b8 32%, #ecc292 56%, #bd8047 72%, #d59f61 84%);
+}
+
+.point::after {
+  content: "";
+  position: absolute;
+  inset: 73% 0 0;
+  background: linear-gradient(90deg, #101011, #4a4a46 46%, #191918 51%);
+}
+
+@media (max-width: 1050px) {
+  .flightPosition { width: 8vw; right: -2%; top: -1%; }
+  .pencilPosition { left: 108%; height: 70%; }
+  .pencil { --rest-angle: 5deg; }
+}
+
+@media (max-width: 760px) {
+  .flightPosition { width: 18%; top: 5%; right: 0; z-index: 0; }
+  .trail { width: 145%; left: -114%; top: 70%; transform: rotate(-15deg); }
+  .pencilPosition {
+    left: calc(100% - min(28vw, 120px));
+    width: 9px;
+    height: min(22vw, 95px);
+    top: auto;
+    bottom: calc(100% - 63px);
+  }
+  .pencil { --rest-angle: 74deg; }
+}
+
+@media (max-width: 365px) {
+  .trail { width: 122%; left: -91%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plane { animation: unfold 600ms var(--ease-out) backwards; }
+  @keyframes unfold {
+    from { opacity: 0; transform: translate3d(-40%, 23%, -30px) rotateY(-30deg) rotateZ(16deg); }
+  }
+}

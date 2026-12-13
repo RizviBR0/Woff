@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
+import { Caveat } from "next/font/google";
+import "lenis/dist/lenis.css";
 import { Navbar } from "@/components/navbar";
 import HeroSection from "@/components/hero-section";
 import { HomepageSections } from "@/components/homepage-sections";
 import { Footer } from "@/components/footer";
 import { SITE_URL } from "@/lib/site-url";
+
+const handwriting = Caveat({
+  subsets: ["latin"],
+  weight: "600",
+  variable: "--font-handwriting",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   alternates: {
@@ -32,9 +41,9 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-background relative selection:bg-primary/30">
+    <div className={`${handwriting.variable} relative min-h-screen bg-background selection:bg-orange-400/25`}>
       <Navbar />
-      <main id="main-content">
+      <main id="main-content" className="overflow-clip">
         <HeroSection />
         <HomepageSections />
       </main>

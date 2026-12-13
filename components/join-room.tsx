@@ -167,6 +167,9 @@ export function JoinRoom() {
 
   return (
     <div className={styles.card} id="join-room-section">
+      <div className={styles.binding} aria-hidden="true">
+        {Array.from({ length: 11 }, (_, index) => <span key={index} />)}
+      </div>
       <Suspense fallback={null}><JoinFeedback onRejected={reject} /></Suspense>
       <h2 id="join-room-heading">Join a room</h2>
       <div aria-label="Join method" role="group" className={styles.methods} data-link={byLink}>
