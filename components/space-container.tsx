@@ -22,8 +22,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Menu,
-  Wifi,
-  WifiOff,
+  QrCode,
+  ClipboardPaste,
   ArrowDown,
   KeyRound,
   Trash2,
@@ -41,6 +41,7 @@ import { updateHandoffRoom, updateRoomIdentity } from "@/lib/dashboard-actions";
 import { rememberSpaceOwnership, rememberSpaceInvitation, migrateRoomBrowserState, readSpaceInvitation, readSpaceRecoveryKey, removeBrowserValue } from "@/lib/space-recovery";
 import { roomExpiryTimestamp } from "@/lib/utils";
 import { Composer } from "./composer";
+import { PaperPlane } from "./paper-plane";
 import { EntryCard, type Entry } from "./entry-card";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ import { useSpaceSound } from "@/lib/hooks/use-space-sound";
 import { useSpaceRealtime } from "@/lib/hooks/use-space-realtime";
 import { SpaceModals } from "@/components/space/space-modals";
 import { useClientNow } from "@/lib/hooks/use-client-now";
+import styles from "./room.module.css";
 
 const RoomSharingControls = dynamic(
   () => import("./space/room-sharing-controls").then(module => module.RoomSharingControls),
@@ -82,9 +84,6 @@ interface SpaceContainerProps {
   currentDeviceId?: string | null;
   currentDisplayName: string;
 }
-
-const SIDEBAR_COLLAPSED_W = 60;
-const SIDEBAR_EXPANDED_W = 240;
 
 interface SidebarButtonProps
   extends Omit<React.ComponentPropsWithoutRef<typeof Button>, "children"> {
@@ -219,15 +218,9 @@ export function SpaceContainer({
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  // Track if we're on desktop for sidebar offset
-  const [isDesktop, setIsDesktop] = useState(false);
-
+  const [sendModifier, setSendModifier] = useState("Ctrl");
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    setIsDesktop(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setSendModifier("⌘");
   }, []);
 
   const isCreator = Boolean(
@@ -424,7 +417,7 @@ export function SpaceContainer({
     if (minutes < 1440) return `${Math.ceil(minutes / 60)}h left`;
     return `${Math.ceil(minutes / 1440)}d left`;
   }, [clientNow, effectiveExpiry, space.expiry_mode]);
-  const sidebarWidth = sidebarExpanded ? SIDEBAR_EXPANDED_W : SIDEBAR_COLLAPSED_W;
+  const showCenteredComposer = canPost && (!hasPosted || keepInitialComposerDuringUpload);
 
   const handleComposerUploadStateChange = useCallback(
     (active: boolean) => {
@@ -541,12 +534,12 @@ export function SpaceContainer({
     const isCurrentlyExpanded = isMobile || sidebarExpanded;
 
     return (
-      <div className="flex h-full flex-col overflow-y-auto bg-card">
+      <div className={styles.sidebar}>
         {/* Top: Logo + Toggle */}
         <div
           className={`flex items-center ${
-            isCurrentlyExpanded ? "justify-between px-4" : "justify-center"
-          } h-14 flex-shrink-0`}
+            isCurrentlyExpanded ? "justify-between px-5" : "justify-center"
+          } h-16 flex-shrink-0`}
         >
           {isCurrentlyExpanded ? (
             <div className="flex items-center gap-2">
@@ -582,63 +575,45 @@ export function SpaceContainer({
           )}
         </div>
 
-        <div className="h-px bg-border" />
-
-        <div className={`flex flex-col gap-1 py-4 ${isCurrentlyExpanded ? "px-3" : "px-2"}`}>
+        <div className={isCurrentlyExpanded ? "px-4 pb-5 pt-1" : "space-y-1 px-2 py-3"}>
           {isCurrentlyExpanded ? (
-            <>
-              <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
-              <Button
-                variant="outline"
+            <div className={styles.pass}>
+              <button
                 type="button"
                 onClick={handleCopy}
-                className="mb-1 h-auto flex w-full items-center justify-between gap-2 rounded-lg border-border bg-background px-3 py-2.5 font-normal hover:bg-muted"
-                aria-label="Copy room code"
+                className={styles.copy}
+                aria-label={customRoomUrl ? "Copy room address" : "Copy room code"}
+                title={customRoomUrl ? "Copy room address" : "Copy room code"}
               >
-                <span className={`flex min-w-0 items-center gap-2 font-mono text-base font-semibold ${customRoomUrl ? "" : "tracking-widest"}`}>
-                  {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4 text-muted-foreground" />}
-                  <span className="truncate">{space.slug}</span>
+                <span className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+                  {customRoomUrl ? "Room address" : "Room code"}
+                  <span className={codeOpen ? styles.open : styles.closed}>{codeOpen ? "Open" : "Closed"}</span>
                 </span>
-                <Badge
-                  variant="outline"
-                  className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                    codeOpen
-                      ? "border-transparent bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {codeOpen ? "Open" : "Closed"}
-                </Badge>
-              </Button>
-              <Button
-                variant="ghost"
+                <span className="flex w-full items-center justify-between gap-3">
+                  <span dir="ltr" className={customRoomUrl ? styles.address : styles.code}>{space.slug}</span>
+                  <span className={styles.copyIcon} aria-live="polite">
+                    {copied ? <><Check size={15} className="text-emerald-600 dark:text-emerald-400" /><span className="sr-only">Copied</span></> : <Copy size={15} />}
+                  </span>
+                </span>
+              </button>
+              <button
                 type="button"
                 onPointerEnter={warmSharingControls}
                 onFocus={warmSharingControls}
                 onClick={() => void handleShare()}
-                className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                className={styles.invite}
               >
-                <Share className="h-[18px] w-[18px]" />
+                <QrCode size={17} aria-hidden />
                 Share room
-              </Button>
-              {isCreator && (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => void handleRecoveryAction()}
-                  className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <KeyRound className="h-[18px] w-[18px]" />
-                  {ownerRecoveryKey ? "Copy recovery key" : "Recover ownership"}
-                </Button>
-              )}
-            </>
+                <Share size={15} className="ml-auto text-muted-foreground" aria-hidden />
+              </button>
+            </div>
           ) : (
             <>
               <SidebarButton
                 expanded={false}
                 icon={copied ? Check : Copy}
-                label={`Copy room code ${space.slug}`}
+                label={`Copy room ${customRoomUrl ? "address" : "code"} ${space.slug}`}
                 onClick={handleCopy}
               />
               <SidebarButton
@@ -647,77 +622,57 @@ export function SpaceContainer({
                 label="Share room"
                 onClick={() => void handleShare()}
               />
-              {isCreator && (
-                <SidebarButton
-                  expanded={false}
-                  icon={KeyRound}
-                  label="Copy recovery key"
-                  onClick={() => void handleRecoveryAction()}
-                />
-              )}
             </>
           )}
         </div>
 
         {/* Embedded searchable files browser */}
         {isCurrentlyExpanded ? (
-          <div className="flex min-h-40 flex-1 flex-col overflow-hidden border-y border-border">
+          <div className="flex min-h-52 flex-1 flex-col overflow-hidden">
             <ActivitySidebar entries={entries} isOpen={true} spaceSlug={space.slug} />
           </div>
         ) : (
           <div className="flex-1" />
         )}
 
-        {/* Settings button */}
-        <div
-          className={`flex flex-col gap-1 py-3 ${
-            isCurrentlyExpanded ? "px-3" : "px-2"
-          }`}
-        >
-          {isMobile ? (
-            <Button
-              variant="ghost"
-              onClick={openMobileSettings}
-              className="h-10 w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Settings className="h-[18px] w-[18px] shrink-0" />
-              <span className="text-sm font-medium">Settings</span>
-            </Button>
-          ) : (
-            <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
-              <PopoverTrigger asChild>
-                {isCurrentlyExpanded ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className={`h-10 w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
-                      settingsOpen
-                        ? "bg-muted text-foreground hover:bg-muted"
-                        : ""
-                    }`}
-                  >
-                    <Settings className="h-[18px] w-[18px] shrink-0" />
-                    <span className="text-sm font-medium">Settings</span>
-                  </Button>
-                ) : (
+        <div className={`mt-auto border-t border-border/70 py-2.5 ${isCurrentlyExpanded ? "px-3" : "px-2"}`}>
+          {isCreator && (
+            <SidebarButton
+              expanded={isCurrentlyExpanded}
+              icon={KeyRound}
+              label={ownerRecoveryKey ? "Copy recovery key" : "Recover ownership"}
+              onClick={() => void handleRecoveryAction()}
+              className="min-h-11 md:min-h-10"
+            />
+          )}
+          <div className="flex items-center gap-1">
+            {isMobile ? (
+              <SidebarButton expanded icon={Settings} label="Settings" onClick={openMobileSettings} className="min-h-11 flex-1" />
+            ) : (
+              <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+                <PopoverTrigger asChild>
                   <SidebarButton
-                    expanded={false}
+                    expanded={isCurrentlyExpanded}
                     icon={Settings}
                     label="Settings"
                     active={settingsOpen}
+                    className="min-h-10 flex-1"
                   />
-                )}
-              </PopoverTrigger>
-              <PopoverContent
-                className="w-64 max-h-[calc(100dvh-2rem)] overflow-y-auto p-0"
-                side="right"
-                align="end"
-                sideOffset={8}
-              >
-                {renderSettingsContent(() => setSettingsOpen(false))}
-              </PopoverContent>
-            </Popover>
-          )}
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-64 max-h-[calc(100dvh-2rem)] overflow-y-auto p-0"
+                  side="right"
+                  align="end"
+                  sideOffset={8}
+                >
+                  {renderSettingsContent(() => setSettingsOpen(false))}
+                </PopoverContent>
+              </Popover>
+            )}
+            {isCurrentlyExpanded && (
+              <AnimatedThemeToggler className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-10" />
+            )}
+          </div>
         </div>
       </div>
     );
@@ -738,12 +693,9 @@ export function SpaceContainer({
   if (accessLost) return <main className="p-8 text-center">This room is no longer available. <Link href="/" className="underline">Go home</Link></main>;
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className={styles.room} data-collapsed={!sidebarExpanded} data-empty={!hasPosted}>
       {/* Desktop sidebar */}
-      <aside
-        className="hidden md:flex flex-col fixed left-0 top-0 bottom-0 z-50 bg-card border-r border-border transition-all duration-300 ease-in-out"
-        style={{ width: sidebarWidth }}
-      >
+      <aside className={styles.rail} aria-label="Room sidebar">
         {renderSidebarContent(false)}
       </aside>
 
@@ -753,9 +705,9 @@ export function SpaceContainer({
         size="icon"
         onClick={() => setMobileSidebarOpen(true)}
         aria-label="Open sidebar"
-        className="md:hidden fixed top-2 left-3 z-40 h-10 w-10 rounded-lg bg-card border-border text-foreground hover:bg-muted"
+        className="md:hidden fixed top-2.5 left-2 z-40 h-11 w-11 rounded-lg bg-card border-border text-foreground hover:bg-muted"
       >
-        <Menu className="h-4 w-4" />
+        <Menu className="size-[18px]" />
       </Button>
 
       {/* Mobile sidebar overlay */}
@@ -770,14 +722,14 @@ export function SpaceContainer({
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
             onClick={() => setMobileSidebarOpen(false)}
           />
-          <aside className="absolute left-0 top-0 bottom-0 w-60 bg-card border-r border-border animate-in slide-in-from-left duration-200 flex flex-col">
-            <div className="absolute top-2 right-2 z-10">
+          <aside className="absolute left-0 top-0 bottom-0 w-[min(300px,calc(100vw-44px))] bg-card border-r border-border animate-in slide-in-from-left duration-200 flex flex-col">
+            <div className="absolute top-2.5 right-3 z-10">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setMobileSidebarOpen(false)}
                 aria-label="Close sidebar"
-                className="h-10 w-10 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+                className="h-11 w-11 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -788,175 +740,162 @@ export function SpaceContainer({
       )}
 
       {/* Main content area */}
-      <div className="min-h-screen min-w-0 flex-1 transition-all duration-300">
-        <main
-          className="flex min-h-svh flex-col transition-all duration-300"
-          style={{ marginLeft: isDesktop ? sidebarWidth : 0 }}
-        >
-          <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-border bg-card">
-            <div className="mx-auto flex h-full max-w-4xl items-center justify-between gap-3 pl-16 pr-3 sm:gap-5 sm:pr-4 md:px-4">
-              <Popover>
-                <h1 className="min-w-0 flex-1">
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`Room details: ${roomName}`}
-                      className="group -ml-2 inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg px-2 text-left text-[15px] font-semibold tracking-tight transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/60 sm:text-base"
-                    >
-                      <span dir="auto" className="min-w-0 truncate">{roomName}</span>
-                      <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-                    </button>
-                  </PopoverTrigger>
-                </h1>
-                <PopoverContent
-                  align="start"
-                  sideOffset={8}
-                  collisionPadding={12}
-                  aria-labelledby={roomDetailsId}
-                  className="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border-border p-4 shadow-lg"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 id={roomDetailsId} className="text-xs font-medium text-muted-foreground">Room details</h2>
-                    {isPro && <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">PRO</Badge>}
-                  </div>
-                  <p dir="auto" className="mt-2 text-base font-semibold leading-relaxed [overflow-wrap:anywhere]">{roomName}</p>
-                  <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
-                    <span className={`inline-flex items-center gap-1.5 ${codeOpen ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
-                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${codeOpen ? "bg-emerald-500" : "bg-zinc-400"}`} />
-                      {codeOpen ? "Code open" : "Code closed"}
-                    </span>
-                  </div>
-                  <Button
-                    variant="outline"
+      <main className={styles.workspace}>
+        <header className={styles.header}>
+          <div className="flex h-full w-full items-center gap-2 pl-[60px] pr-3 sm:gap-5 sm:pr-6 md:px-6 lg:px-8">
+            <Popover>
+              <h1 className="min-w-0 flex-1">
+                <PopoverTrigger asChild>
+                  <button
                     type="button"
-                    onClick={handleCopy}
-                    aria-label={`Copy room ${customRoomUrl ? "address" : "code"} ${space.slug}`}
-                    className="mt-2 h-auto min-h-11 w-full justify-between gap-3 rounded-lg bg-muted/25 px-3 py-2 text-left"
+                    aria-label={`Room details: ${roomName}`}
+                    className="group -ml-2 inline-flex h-11 max-w-full items-center gap-1.5 rounded-lg px-2 text-left text-[15px] font-semibold tracking-tight transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted/60 sm:text-[17px]"
                   >
-                    <span dir="ltr" className={`min-w-0 whitespace-normal font-mono text-sm [overflow-wrap:anywhere] ${customRoomUrl ? "" : "tracking-widest"}`}>{space.slug}</span>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground" aria-live="polite">
-                      {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-500" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
-                      {copied ? "Copied" : "Copy"}
-                    </span>
-                  </Button>
-                  <dl className="mt-4 space-y-2 border-t border-border/60 pt-3 text-xs">
-                    {expiryLabel && <div className="flex items-start justify-between gap-4">
-                      <dt className="shrink-0 text-muted-foreground">Time limit</dt>
-                      <dd className="text-right leading-relaxed">{space.expires_at && clientNow !== null ? new Date(space.expires_at).toLocaleString() : expiryLabel}</dd>
-                    </div>}
-                    <div className="flex items-start justify-between gap-4">
-                      <dt className="shrink-0 text-muted-foreground">You are</dt>
-                      <dd dir="auto" className="text-right [overflow-wrap:anywhere]">{currentDisplayName}</dd>
-                    </div>
-                  </dl>
-                </PopoverContent>
-              </Popover>
-              <div className="flex shrink-0 items-center gap-3">
-                {expiryLabel && <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground sm:inline-flex"><Clock3 aria-hidden="true" className="h-3.5 w-3.5" />{expiryLabel}</span>}
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground" role="status">
-                    {connectionStatus === "connected" ? <Wifi className="h-3 w-3 text-emerald-500" /> : <WifiOff className="h-3 w-3 text-amber-500" />}
-                    {connectionStatus === "connected" ? `${onlineCount} online` : connectionStatus === "connecting" ? "Connecting" : "Offline"}
-                </span>
+                    <span dir="auto" className="min-w-0 truncate">{roomName}</span>
+                    <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                  </button>
+                </PopoverTrigger>
+              </h1>
+              <PopoverContent
+                align="start"
+                sideOffset={8}
+                collisionPadding={12}
+                aria-labelledby={roomDetailsId}
+                className="w-80 max-w-[calc(100vw-1.5rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border-border p-4 shadow-lg"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h2 id={roomDetailsId} className="text-xs font-medium text-muted-foreground">Room details</h2>
+                  {isPro && <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">PRO</Badge>}
+                </div>
+                <p dir="auto" className="mt-2 text-base font-semibold leading-relaxed [overflow-wrap:anywhere]">{roomName}</p>
+                <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground">{customRoomUrl ? "Room address" : "Room code"}</span>
+                  <span className={`inline-flex items-center gap-1.5 ${codeOpen ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${codeOpen ? "bg-emerald-500" : "bg-zinc-400"}`} />
+                    {codeOpen ? "Code open" : "Code closed"}
+                  </span>
+                </div>
                 <Button
-                  size="sm"
                   variant="outline"
-                  className="h-10 w-10 gap-0 rounded-lg border-transparent bg-foreground p-0 text-background hover:bg-foreground/85 hover:text-background sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
-                  onPointerEnter={warmSharingControls}
-                  onFocus={warmSharingControls}
-                  onClick={handleShare}
-                  aria-label="Share room"
+                  type="button"
+                  onClick={handleCopy}
+                  aria-label={`Copy room ${customRoomUrl ? "address" : "code"} ${space.slug}`}
+                  className="mt-2 h-auto min-h-11 w-full justify-between gap-3 rounded-lg bg-muted/25 px-3 py-2 text-left"
                 >
-                  <Share className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Share</span>
+                  <span dir="ltr" className={`min-w-0 whitespace-normal font-mono text-sm [overflow-wrap:anywhere] ${customRoomUrl ? "" : "tracking-widest"}`}>{space.slug}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground" aria-live="polite">
+                    {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-500" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
+                    {copied ? "Copied" : "Copy"}
+                  </span>
                 </Button>
+                <dl className="mt-4 space-y-2 border-t border-border/60 pt-3 text-xs">
+                  {expiryLabel && <div className="flex items-start justify-between gap-4">
+                    <dt className="shrink-0 text-muted-foreground">Time limit</dt>
+                    <dd className="text-right leading-relaxed">{space.expires_at && clientNow !== null ? new Date(space.expires_at).toLocaleString() : expiryLabel}</dd>
+                  </div>}
+                  <div className="flex items-start justify-between gap-4">
+                    <dt className="shrink-0 text-muted-foreground">You are</dt>
+                    <dd dir="auto" className="text-right [overflow-wrap:anywhere]">{currentDisplayName}</dd>
+                  </div>
+                </dl>
+              </PopoverContent>
+            </Popover>
+            <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+              {expiryLabel && <span className="hidden items-center gap-1.5 whitespace-nowrap text-[13px] text-muted-foreground sm:inline-flex"><Clock3 aria-hidden="true" className="h-3.5 w-3.5" />{expiryLabel}</span>}
+              <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground sm:text-[13px]" role="status">
+                <span aria-hidden className={`size-[7px] rounded-full ${connectionStatus === "connected" ? "bg-emerald-500" : "bg-amber-500"}`} />
+                {connectionStatus === "connected" ? `${onlineCount} online` : connectionStatus === "connecting" ? "Connecting" : "Offline"}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-11 w-11 gap-0 rounded-xl border-transparent bg-foreground p-0 text-background hover:bg-foreground/85 hover:text-background sm:w-auto sm:gap-2 sm:px-4 md:h-10"
+                onPointerEnter={warmSharingControls}
+                onFocus={warmSharingControls}
+                onClick={handleShare}
+                aria-label="Share room"
+              >
+                <Share className="h-4 w-4" />
+                <span className="hidden sm:inline">Share</span>
+              </Button>
+            </div>
+          </div>
+        </header>
+
+        <div className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col px-3 min-[360px]:px-4 sm:px-6 lg:px-10">
+          {(space.welcome_text || (!canPost && hasPosted)) && (
+            <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl space-y-2 rounded-xl border border-border bg-card px-4 py-3">
+              {space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}
+              {!canPost && hasPosted && <p className="text-sm">Read-only room</p>}
+            </section>
+          )}
+          {!canPost && !hasPosted && (
+            <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
+              <div aria-hidden className="relative mb-6 aspect-[1.18] w-16"><PaperPlane /></div>
+              <h2 className="text-xl font-semibold tracking-tight">Read-only room</h2>
+              <p className="mt-2 max-w-[270px] text-sm leading-relaxed text-muted-foreground">
+                You can read messages and download files here as they arrive.
+              </p>
+            </section>
+          )}
+          {hasPosted && !showCenteredComposer && (
+            <div className="mx-auto w-full max-w-2xl space-y-6 py-8">
+              {entries.map((entry) => (
+                <Fragment key={entry.id}>
+                  {entry.id === (firstUnseenEntryId || dividerId) && (
+                    <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
+                  )}
+                  <EntryCard
+                    canWrite={canPost}
+                    entry={entry}
+                    spaceSlug={space.slug}
+                    currentDeviceId={currentDeviceId || null}
+                    onDelete={handleRemoveEntry}
+                    onUpdate={handleUpdateEntry}
+                    onReplace={handleReplaceEntry}
+                    onNewEntry={handleNewEntry}
+                  />
+                </Fragment>
+              ))}
+            </div>
+          )}
+
+          {canPost && (
+            <div className={showCenteredComposer ? styles.center : styles.dock}>
+              <div className={showCenteredComposer ? "w-full max-w-[800px]" : "mx-auto max-w-2xl"}>
+                <Composer
+                  spaceId={space.id}
+                  spaceSlug={space.slug}
+                  onNewEntry={handleNewEntry}
+                  onUpdateEntry={handleUpdateEntry}
+                  onReplaceEntry={handleReplaceEntry}
+                  onRemoveEntry={handleRemoveEntry}
+                  onUploadStateChange={handleComposerUploadStateChange}
+                  currentDeviceId={currentDeviceId}
+                  centered={showCenteredComposer}
+                />
+                {showCenteredComposer && (
+                  <div className={styles.hints}>
+                    <span className="inline-flex items-center gap-2">
+                      <ClipboardPaste size={14} aria-hidden />
+                      <span className={styles.desktopHint}>Drop files anywhere or paste from your clipboard</span>
+                      <span className={styles.touchHint}>Paste text, links or files</span>
+                    </span>
+                    <span className={styles.shortcut}>
+                      <kbd>{sendModifier}</kbd><kbd>Enter</kbd> to send
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
-          </header>
-
-          <div className="container mx-auto flex flex-1 flex-col px-4">
-            {(space.welcome_text || !canPost) && <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl rounded-xl border border-border bg-card px-4 py-3">{space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}{!canPost && <p className={`${space.welcome_text ? "mt-2 " : ""}text-xs text-muted-foreground`}>Read-only room</p>}</section>}
-            {(() => {
-              const showCenteredComposer =
-                canPost && (!hasPosted || keepInitialComposerDuringUpload);
-              return (
-                <>
-                  {!showCenteredComposer && (
-                    <div className="pb-40">
-                      <div className="mx-auto max-w-2xl space-y-6 py-8">
-                        {entries.map((entry) => (
-                          <Fragment key={entry.id}>
-                            {entry.id === (firstUnseenEntryId || dividerId) && (
-                              <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
-                            )}
-                            <EntryCard
-                              canWrite={canPost}
-                              entry={entry}
-                              spaceSlug={space.slug}
-                              currentDeviceId={currentDeviceId || null}
-                              onDelete={handleRemoveEntry}
-                              onUpdate={handleUpdateEntry}
-                              onReplace={handleReplaceEntry}
-                              onNewEntry={handleNewEntry}
-                            />
-                          </Fragment>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {canPost && (
-                    <div
-                      className={
-                        showCenteredComposer
-                          ? "flex flex-1 items-center justify-center py-10 sm:py-12"
-                          : "fixed bottom-0 right-0 pb-safe transition-[left] animate-in slide-in-from-bottom-5 duration-200 z-30 bg-gradient-to-t from-background via-background/90 to-transparent"
-                      }
-                      style={
-                        showCenteredComposer
-                          ? undefined
-                          : { left: isDesktop ? sidebarWidth : 0 }
-                      }
-                    >
-                      <div
-                        className={
-                          showCenteredComposer
-                            ? "w-full max-w-4xl"
-                            : "container mx-auto px-4 pt-1.5 pb-4 relative z-10"
-                        }
-                      >
-                        <div className={showCenteredComposer ? undefined : "mx-auto max-w-2xl"}>
-                          <Composer
-                            spaceId={space.id}
-                            spaceSlug={space.slug}
-                            onNewEntry={handleNewEntry}
-                            onUpdateEntry={handleUpdateEntry}
-                            onReplaceEntry={handleReplaceEntry}
-                            onRemoveEntry={handleRemoveEntry}
-                            onUploadStateChange={handleComposerUploadStateChange}
-                            currentDeviceId={currentDeviceId}
-                            centered={showCenteredComposer}
-                          />
-                        </div>
-                        {showCenteredComposer && (
-                          <div className="mt-4 text-center text-xs leading-relaxed text-muted-foreground sm:text-[13px]">
-                            Paste to create • Drop to upload • Type to write
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-        </main>
-      </div>
+          )}
+        </div>
+      </main>
 
       {newItemsCount > 0 && (
         <Button
           onClick={scrollToBottom}
-          className="fixed bottom-28 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-md h-auto"
+          className="fixed left-[calc((100%+var(--rail))/2)] top-[76px] z-40 flex h-auto -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-md"
         >
           <ArrowDown className="h-3.5 w-3.5" />
           {newItemsCount} new {newItemsCount === 1 ? "item" : "items"}

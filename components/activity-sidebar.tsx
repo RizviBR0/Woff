@@ -12,10 +12,10 @@ import {
 import { isSafePosterDataUrl } from "@/lib/video-utils";
 import {
   Search,
-  Filter,
+  SlidersHorizontal,
   Download,
   Eye,
-  FileText,
+  Paperclip,
   Film,
   Image as ImageIcon,
   File,
@@ -914,9 +914,12 @@ export function ActivitySidebar({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full overflow-hidden bg-transparent">
-      {/* Search bar with filter */}
-      <div className="px-3 pb-2 pt-4">
-        <div className="flex items-center gap-2">
+      <div className="px-4 pb-2 pt-1">
+        <h2 className="mb-3 flex items-center justify-between text-[13px] font-semibold tracking-tight">
+          Shared items
+          {indexed.length > 0 && <span className="font-normal tabular-nums text-muted-foreground">{indexed.length}</span>}
+        </h2>
+        <div className="flex items-center overflow-hidden rounded-[10px] border border-border bg-background/80 focus-within:border-orange-500/70 focus-within:ring-2 focus-within:ring-orange-500/10">
           <div className="relative min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
@@ -924,26 +927,26 @@ export function ActivitySidebar({
             />
             <Input
               type="text"
-              placeholder="Search"
+              placeholder="Search items"
               aria-label="Search shared items"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 rounded-lg border-border bg-background pl-9 pr-3 text-base shadow-none focus-visible:border-foreground/60 focus-visible:ring-0 md:h-9 md:text-sm"
+              className="h-11 rounded-none border-0 bg-transparent pl-9 pr-2 text-base shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0 md:h-9 md:text-[13px]"
             />
           </div>
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="icon"
                 aria-label="Filter shared items"
                 title="Filter shared items"
-                className={`h-10 w-10 flex-shrink-0 rounded-lg hover:bg-muted md:h-9 md:w-9 ${
-                  activeFilter !== "all" ? "border-orange-500/50 bg-orange-500/10 text-orange-800 dark:text-orange-300" : "border-border text-muted-foreground"
+                className={`size-11 shrink-0 rounded-none hover:bg-muted md:size-9 ${
+                  activeFilter !== "all" ? "bg-orange-500/10 text-orange-800 dark:text-orange-300" : "text-muted-foreground"
                 }`}
               >
-                <Filter className="h-4 w-4" />
+                <SlidersHorizontal className="h-4 w-4" />
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-40 p-1" align="end">
@@ -974,16 +977,34 @@ export function ActivitySidebar({
       {/* Content */}
       <div className="flex-1 overflow-y-auto min-h-0 hover-scrollbar">
         {Object.keys(groupedItems).length === 0 ? (
-          <div className="flex min-h-full flex-col items-center justify-center px-4 py-8 text-center">
-            <FileText className="mb-3 h-6 w-6 text-muted-foreground" />
-            <p className="text-sm font-medium tracking-tight text-foreground">
-              {searchQuery || activeFilter !== "all"
-                ? "No matches"
-                : "Nothing shared yet"}
-            </p>
-            <p className="mt-1 max-w-[180px] text-xs leading-relaxed text-muted-foreground">
-              Files, images, and notes will appear here
-            </p>
+          <div className="flex min-h-full flex-col items-center justify-center px-4 py-6 text-center">
+            {searchQuery || activeFilter !== "all" ? (
+              <>
+                <p className="text-sm font-medium">No matching items</p>
+                <button
+                  className="mt-1 min-h-11 rounded px-2 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground md:min-h-8"
+                  onClick={() => { setSearchQuery(""); setActiveFilter("all"); }}
+                  type="button"
+                >
+                  Clear search and filters
+                </button>
+              </>
+            ) : (
+              <>
+                <div aria-hidden className="relative mb-4 h-12 w-14">
+                  <div className="absolute inset-y-1 left-1 w-9 -rotate-[14deg] rounded-md border border-border bg-muted" />
+                  <div className="absolute inset-y-0 right-1 flex w-10 rotate-[9deg] flex-col gap-1.5 rounded-md border border-border bg-card px-2 pt-4 shadow-sm">
+                    <Paperclip className="absolute -top-1.5 right-1 size-4 -rotate-45 text-orange-500" />
+                    <span className="h-px bg-foreground/25" />
+                    <span className="h-px bg-foreground/25" />
+                    <span className="h-px w-2/3 bg-foreground/25" />
+                  </div>
+                </div>
+                <p className="max-w-[160px] text-[13px] leading-5 text-muted-foreground">
+                  Files, media and notes will appear here.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           Object.entries(groupedItems).map(([dateGroup, groupEntries]) => (

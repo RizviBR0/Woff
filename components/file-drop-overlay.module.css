@@ -65,7 +65,7 @@
 .status span { flex: none; font-variant-numeric: tabular-nums; }
 .status span::before { content: "·"; margin-inline: 8px; }
 
-/* The pocket and the pages move around a common fold at the bottom. */
+/* The folder and its pages share a fold along the bottom. */
 .scene {
   position: relative;
   width: min(260px, 66vw, 48dvh);

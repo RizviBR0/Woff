@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { validateFiles } from "@/lib/validate-files";
 import { Button } from "@/components/ui/button";
 import { useCreateSpace } from "@/lib/hooks/use-create-space";
-import { HomeUpload, type FileSelection } from "./home-upload";
+import { FileDropOverlay, type FileSelection } from "./file-drop-overlay";
 import styles from "./hero.module.css";
 
 function hasFiles(event: DragEvent) {
@@ -139,7 +139,9 @@ export function HomeSharing() {
         <Clock3 size={15} aria-hidden />
         Free rooms expire after 48 hours.
       </p>
-      {(dragging || selection) && <HomeUpload selection={selection} />}
+      {(dragging || selection) && (
+        <FileDropOverlay selection={selection} dropHint="Your files will upload to a new room." />
+      )}
     </>
   );
 }

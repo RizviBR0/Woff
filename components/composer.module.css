@@ -1,0 +1,168 @@
+.composer {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --paper: #fffefa;
+  --ember: rgb(255 112 25 / 18%);
+  --peach: rgb(255 148 64 / 12%);
+  --edge: rgb(99 54 26 / 14%);
+  --rule: rgb(134 79 19 / 9%);
+  --ink: #603a24;
+  --tools: #544c46;
+  --wash: rgb(255 255 255 / 56%);
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 65% 126% at 0 0, var(--ember), transparent 85%) padding-box,
+    radial-gradient(ellipse 46% 110% at 91% -14%, var(--peach), transparent 95%) padding-box,
+    radial-gradient(ellipse 35% 110% at 100% 106%, var(--ember), transparent) padding-box,
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    linear-gradient(126deg, #ff8f36, var(--edge) 25%, var(--edge) 78%, #ff9c5466) border-box;
+  box-shadow: 0 18px 48px -18px #45240824, 0 2px 5px #4725000b;
+  transition: border-color .2s ease, box-shadow .24s ease;
+}
+
+:global(.dark) .composer {
+  --paper: #141313;
+  --ember: rgb(255 91 5 / 26%);
+  --peach: rgb(224 84 9 / 19%);
+  --edge: rgb(255 231 205 / 15%);
+  --rule: rgb(255 224 195 / 7%);
+  --ink: #f4dbc6;
+  --tools: #d7cfc9;
+  --wash: rgb(20 18 17 / 44%);
+  box-shadow: 0 22px 55px -14px #0008, 0 2px 6px #0002;
+}
+
+.composer:focus-within {
+  border-color: rgb(255 113 20 / 58%);
+  box-shadow: 0 0 0 3px #ff6b0c10, 0 18px 48px -18px #be440525;
+}
+
+.editor {
+  position: relative;
+  display: block;
+  resize: none;
+  width: 100%;
+  background: transparent;
+  outline: none;
+  overflow-y: auto;
+  color: inherit;
+  caret-color: #fa690d;
+  font-size: 16px;
+  scrollbar-width: thin;
+}
+
+.page .editor {
+  --inset: clamp(18px, 3.5vw, 30px);
+  min-height: 180px;
+  max-height: min(450px, 52dvh);
+  padding: 22px var(--inset) 12px;
+  line-height: 28px;
+  background: repeating-linear-gradient(transparent 0 27px, var(--rule) 27px 28px)
+    var(--inset) 26px / calc(100% - 2 * var(--inset)) calc(100% - 40px) no-repeat;
+  background-attachment: local;
+}
+
+.page .editor::placeholder {
+  color: var(--ink);
+  font: 600 clamp(25px, 4vw, 31px)/28px var(--font-handwriting), cursive;
+  opacity: .94;
+}
+
+.compact {
+  --ember: rgb(255 119 26 / 10%);
+  --peach: transparent;
+  border-radius: 18px;
+  padding-top: 12px;
+}
+:global(.dark) .compact { --ember: rgb(255 96 9 / 15%); --peach: transparent; }
+.compact .editor {
+  padding: 0 16px;
+  line-height: 22px;
+  max-height: min(280px, 40dvh);
+}
+.compact .editor::placeholder { color: hsl(var(--muted-foreground)); }
+
+/* Let the controls follow the space left by the sidebar, even on tablets. */
+.toolbar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 0 0 19px 19px;
+}
+.page .toolbar {
+  border-top: 1px solid var(--edge);
+  background: var(--wash);
+}
+.tools, .tool { display: flex; align-items: center; }
+.tool {
+  justify-content: center;
+  gap: 7px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--tools);
+  font-weight: 500;
+  font-size: 13px;
+  transition: color .15s, background-color .15s;
+}
+.tool svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.tool:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.tool:disabled { opacity: .6; cursor: wait; }
+.tool span, .sendLabel { display: none; }
+@container (min-width: 332px) {
+  .sendLabel { display: inline; }
+}
+@container (min-width: 552px) {
+  .tool { width: auto; padding: 0 11px; height: 40px; }
+  .tool span { display: inline; }
+  .tool:nth-child(3) { position: relative; margin-left: 14px; }
+  .tool:nth-child(3)::before {
+    content: "";
+    width: 1px;
+    height: 18px;
+    background: var(--edge);
+    position: absolute;
+    left: -7px;
+  }
+}
+
+.flight {
+  position: absolute;
+  pointer-events: none;
+  width: clamp(145px, 28vw, 225px);
+  aspect-ratio: 3;
+  right: 5%;
+  bottom: calc(100% - 8px);
+  color: hsl(var(--muted-foreground) / 64%);
+}
+.flight svg { position: absolute; width: 73%; left: 0; bottom: 6%; }
+.plane { position: absolute; width: 34%; aspect-ratio: 1.18; right: 0; top: -10%; }
+
+@media (min-width: 640px) {
+  .composer.page { border-radius: 24px; }
+  .page .editor { font-size: 17px; }
+  .page .toolbar { padding: 12px 16px; border-radius: 0 0 23px 23px; }
+  .compact .toolbar { padding: 4px 10px 9px; }
+  .compact .editor { padding-inline: 18px; font-size: 15px; }
+}
+@media (max-height: 520px) {
+  .flight { display: none; }
+  .page .editor { min-height: 100px; max-height: 37dvh; }
+}
+@media (hover: hover) {
+  .tool:hover { background: rgb(234 107 20 / 11%); color: var(--ink); }
+  .tool:hover svg { color: #e45500; }
+  :global(.dark) .tool:hover svg { color: #ff984c; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plane { transition: transform .55s var(--ease-out); }
+  .page:focus-within .plane { transform: translate(10%, -12%) rotate(-9deg); }
+  .page:focus-within .flight path { animation: drift 1s linear infinite; }
+  .tool svg { transition: transform .22s var(--ease-out); }
+  .tool:hover svg { transform: translateY(-1px) rotate(-6deg); }
+  @keyframes drift { to { stroke-dashoffset: -9; } }
+}

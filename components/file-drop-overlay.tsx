@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowDown } from "lucide-react";
 import { formatBytes } from "@/lib/utils";
 import { PaperPlane } from "./paper-plane";
-import styles from "./home-upload.module.css";
+import styles from "./file-drop-overlay.module.css";
 
 export interface FileSelection {
   label: string;
@@ -13,7 +13,12 @@ export interface FileSelection {
   phase: "creating" | "opening";
 }
 
-export function HomeUpload({ selection }: { selection: FileSelection | null }) {
+interface FileDropOverlayProps {
+  selection?: FileSelection | null;
+  dropHint: string;
+}
+
+export function FileDropOverlay({ selection, dropHint }: FileDropOverlayProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dragging = !selection;
   // Switching from show() to showModal() restarts CSS animations. A drop
@@ -65,7 +70,7 @@ export function HomeUpload({ selection }: { selection: FileSelection | null }) {
         <div className={styles.status} role="status" aria-atomic="true">
           <h2 id="upload-title">{message}</h2>
           {dragging ? (
-            <p>Your files will upload to a new room.</p>
+            <p>{dropHint}</p>
           ) : (
             <p>
               <bdi title={selection.label}>{selection.label}</bdi>

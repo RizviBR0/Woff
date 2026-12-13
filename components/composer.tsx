@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { Caveat } from "next/font/google";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -42,14 +43,16 @@ import {
 import { computePosterBudget, resolveUploadMimeType } from "@/lib/video-utils";
 import { isImageFile, isVideoFile } from "./entries/entry-types";
 import type { Entry } from "./entry-card";
+import { PaperPlane } from "./paper-plane";
+import { FileDropOverlay } from "./file-drop-overlay";
+import styles from "./composer.module.css";
+
+const handwriting = Caveat({ subsets: ["latin"], weight: "600", display: "swap", variable: "--font-handwriting" });
 
 const DrawingCanvas = dynamic(
   () => import("./digital-canvas").then((module) => module.DrawingCanvas),
   { ssr: false },
 );
-
-const toolButtonClass =
-  "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60 sm:px-2.5";
 
 interface ComposerProps {
   spaceId: string;
@@ -879,6 +882,10 @@ export function Composer({
     let dragDepth = 0;
     const containsFiles = (event: DragEvent) =>
       Array.from(event.dataTransfer?.types || []).includes("Files");
+    const clearDrag = () => {
+      dragDepth = 0;
+      setIsDragging(false);
+    };
 
     const onDragEnter = (event: DragEvent) => {
       if (containsFiles(event)) warmUploadLibrary();
@@ -890,7 +897,7 @@ export function Composer({
     };
     const onDragOver = (event: DragEvent) => {
       if (isModalOrOverlayActive()) {
-        setIsDragging(false);
+        clearDrag();
         return;
       }
       if (!containsFiles(event)) return;
@@ -905,14 +912,9 @@ export function Composer({
       if (dragDepth === 0) setIsDragging(false);
     };
     const onDrop = (event: DragEvent) => {
-      if (isModalOrOverlayActive()) {
-        setIsDragging(false);
-        return;
-      }
-      if (!containsFiles(event)) return;
+      clearDrag();
+      if (isModalOrOverlayActive() || !containsFiles(event)) return;
       event.preventDefault();
-      dragDepth = 0;
-      setIsDragging(false);
       const files = Array.from(event.dataTransfer?.files || []);
       if (files.length) receiveFiles(files);
     };
@@ -921,11 +923,15 @@ export function Composer({
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
+    window.addEventListener("blur", clearDrag);
+    window.addEventListener("dragend", clearDrag);
     return () => {
       window.removeEventListener("dragenter", onDragEnter);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
+      window.removeEventListener("blur", clearDrag);
+      window.removeEventListener("dragend", clearDrag);
     };
   }, [isModalOrOverlayActive, receiveFiles]);
 
@@ -933,54 +939,19 @@ export function Composer({
     <>
       <div
         ref={containerRef}
-        className={`relative border transition-colors focus-within:border-orange-500/60 ${
-          centered
-            ? "overflow-hidden rounded-[28px] border-black/10 bg-white/95 shadow-[0_20px_65px_rgba(0,0,0,0.08)] dark:border-white/[0.12] dark:bg-[#0b0b0b]/80 dark:shadow-[0_24px_80px_rgba(0,0,0,0.4)]"
-            : "rounded-2xl border-border bg-card px-2 py-2 shadow-sm sm:px-3.5"
-        } ${isDragging ? "ring-2 ring-orange-500" : ""}`}
+        className={`${styles.composer} ${centered ? styles.page : styles.compact} ${handwriting.variable}`}
       >
         {centered && (
-          <>
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.12),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.08),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.06),transparent_30%)] dark:bg-[radial-gradient(circle_at_0%_0%,rgba(255,90,0,0.22),transparent_45%),radial-gradient(circle_at_70%_0%,rgba(255,90,0,0.18),transparent_34%),radial-gradient(circle_at_100%_100%,rgba(255,90,0,0.12),transparent_30%)]" />
-            <svg
-              className="pointer-events-none absolute left-0 top-0 z-10 h-48 w-48"
-              viewBox="0 0 192 192"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M 1,192 L 1,29 A 28,28 0 0,1 29,1 L 192,1"
-                stroke="url(#composer-orange-glow)"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <defs>
-                <linearGradient
-                  id="composer-orange-glow"
-                  x1="0"
-                  y1="0"
-                  x2="192"
-                  y2="192"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop offset="0%" stopColor="#f97316" stopOpacity="0.7" />
-                  <stop offset="55%" stopColor="#f59e0b" stopOpacity="0" />
-                </linearGradient>
-              </defs>
+          <div className={styles.flight} aria-hidden="true">
+            <svg viewBox="0 0 170 60" fill="none">
+              <path d="M2 55C35 17 103 54 98 22C94 1 62 20 83 35C102 49 137 45 167 12"
+                stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 5" strokeLinecap="round" />
             </svg>
-          </>
-        )}
-
-        {isDragging && (
-          <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-6 backdrop-blur">
-            <div className="rounded-2xl border-2 border-dashed border-orange-500 bg-card px-10 py-8 text-center">
-              <p className="text-lg font-semibold tracking-tight">Drop files to upload</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Release anywhere in this space
-              </p>
-            </div>
+            <div className={styles.plane}><PaperPlane /></div>
           </div>
         )}
+
+        {isDragging && <FileDropOverlay dropHint="Release anywhere to share in this room." />}
 
         {noteCreationStage &&
           typeof document !== "undefined" &&
@@ -1107,7 +1078,10 @@ export function Composer({
           onBlur={() => setSelectionToolbar(null)}
           onScroll={() => setSelectionToolbar(null)}
           onKeyDown={(event) => {
-            if (event.key === "Tab") {
+            if (event.key === "Tab" && !event.shiftKey) {
+              // Indent fenced code. In a normal message Tab moves to the tools.
+              const before = text.slice(0, event.currentTarget.selectionStart);
+              if ((before.match(/^`{3}/gm)?.length ?? 0) % 2 === 0) return;
               event.preventDefault();
               const target = event.currentTarget;
               const start = target.selectionStart;
@@ -1137,50 +1111,43 @@ export function Composer({
           rows={centered ? 4 : 2}
           maxLength={50_000}
           placeholder={centered ? "What's on your mind?" : "Write something…"}
-          className={`relative z-10 block w-full resize-none overflow-y-auto bg-transparent text-foreground caret-orange-600 outline-none placeholder:text-muted-foreground dark:caret-orange-400 ${
-            centered
-              ? "min-h-[180px] px-5 pb-3 pt-5 text-base leading-7 sm:px-7 sm:pt-7 sm:text-lg"
-              : "min-h-[42px] px-2 py-1 text-base leading-[22px] sm:text-[15px]"
-          }`}
+          className={styles.editor}
           aria-label="Message"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
         />
 
-        <div
-          className={`relative z-20 flex items-center justify-between gap-2 ${
-            centered
-              ? "border-t border-border p-2 sm:px-4 sm:py-3"
-              : "pt-1"
-          }`}
-        >
-          <div className="flex items-center gap-0.5 sm:gap-1">
+        <div className={styles.toolbar}>
+          <div className={styles.tools}>
             <button
               type="button"
               onClick={() => { warmUploadLibrary(); photoInputRef.current?.click(); }}
-              className={toolButtonClass}
+              className={styles.tool}
               aria-label="Upload photos and videos"
               title="Photos & videos"
             >
               <ImageIcon className="h-4 w-4" />
-              <span className="hidden sm:inline">Media</span>
+              <span>Media</span>
             </button>
             <button
               type="button"
               onClick={() => { warmUploadLibrary(); fileInputRef.current?.click(); }}
-              className={toolButtonClass}
+              className={styles.tool}
               aria-label="Upload files"
+              title="Upload files"
             >
               <Paperclip className="h-4 w-4" />
-              <span className="hidden sm:inline">Files</span>
+              <span>Files</span>
             </button>
             <button
               type="button"
               onClick={() => setDrawingOpen(true)}
               disabled={Boolean(noteCreationStage)}
-              className={toolButtonClass}
+              className={styles.tool}
               aria-label="Open drawing canvas"
+              title="Open drawing canvas"
             >
               <PenLine className="h-4 w-4" />
-              <span className="hidden lg:inline">Draw</span>
+              <span>Draw</span>
             </button>
             <button
               type="button"
@@ -1189,12 +1156,12 @@ export function Composer({
               }}
               onClick={handleWrapSelectionWithCode}
               disabled={Boolean(noteCreationStage) || isPosting}
-              className={toolButtonClass}
+              className={styles.tool}
               aria-label="Format as code block"
               title="Code block (```)"
             >
               <Code2 className="h-4 w-4" />
-              <span className="hidden lg:inline">Code</span>
+              <span>Code</span>
             </button>
             <button
               type="button"
@@ -1202,15 +1169,16 @@ export function Composer({
               onFocus={warmNoteEditor}
               onClick={() => void createNote()}
               disabled={Boolean(noteCreationStage) || isPosting}
-              className={toolButtonClass}
+              className={styles.tool}
               aria-label="Create note"
+              title="Create note"
             >
               {noteCreationStage ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <FileText className="h-4 w-4" />
               )}
-              <span className="hidden lg:inline">
+              <span>
                 {noteCreationStage ? "Opening…" : "Note"}
               </span>
             </button>
@@ -1221,10 +1189,10 @@ export function Composer({
             onClick={() => void sendText()}
             disabled={!text.trim() || isPosting || Boolean(noteCreationStage)}
             aria-label="Send"
-            className="h-10 min-w-10 gap-2 px-2 text-[13px] font-semibold disabled:text-orange-950 disabled:opacity-80 disabled:before:opacity-30 disabled:[text-shadow:none] dark:disabled:text-orange-50 sm:px-4"
+            className="h-11 min-w-11 shrink-0 gap-2 px-2 text-sm font-semibold md:h-10 disabled:text-orange-950 disabled:opacity-80 disabled:before:opacity-30 disabled:[text-shadow:none] dark:disabled:text-orange-50 sm:px-4"
           >
             {isPosting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            <span className="hidden sm:inline">Send</span>
+            <span className={styles.sendLabel}>Send</span>
           </Button>
         </div>
 
