@@ -13,7 +13,7 @@ export function requestWoffAuth(path: string, requestHeaders: Headers, body?: Re
   }));
 }
 
-export async function bootstrapWoffSession(requestHeaders: Headers, allowGuest: boolean) {
+export async function bootstrapWoffSession(requestHeaders: Headers, allowGuest: boolean, sessionAlreadyMissing = false) {
   const headers = new Headers(requestHeaders);
   const setCookies: string[] = [];
   const acceptCookies = (response: Response) => {
@@ -23,11 +23,13 @@ export async function bootstrapWoffSession(requestHeaders: Headers, allowGuest: 
     setCookies.push(...updates);
   };
 
-  const session = await getAuth().api.getSession({ headers, returnHeaders: true });
-  const refreshed = session.headers.getSetCookie();
-  applySetCookies(headers, refreshed);
-  setCookies.push(...refreshed);
-  if (session.response) return { headers, setCookies };
+  if (!sessionAlreadyMissing) {
+    const session = await getAuth().api.getSession({ headers, returnHeaders: true });
+    const refreshed = session.headers.getSetCookie();
+    applySetCookies(headers, refreshed);
+    setCookies.push(...refreshed);
+    if (session.response) return { headers, setCookies };
+  }
 
   if (hasLegacySession(headers)) {
     const adopted = await getAuth().api.adoptLegacySession({ headers, asResponse: true });

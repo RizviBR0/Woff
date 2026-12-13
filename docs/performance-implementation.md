@@ -39,9 +39,9 @@ Build, TypeScript, lint, four bounded queue/error/cancellation tests, and real d
 - Keep on-demand JSZip generation: the tested 20-file archive did not justify a compression worker. Very large archive memory and streaming need a separate stress measurement; the current archive still holds its inputs in memory.
 - A post-deployment sample is required to quantify the region change, along with repeated cold/warm runs before claiming median/p95 improvements.
 
-## Reproduce
+## Historical reproduction commands
 
-Use the configured Woff `.env.local` and a production server on port 3001:
+The December harness requires an explicit disposable fixture. Follow the [current setup and rollout instructions](performance-release-2026-12-13.md) before running any write tests. These commands record the October setup.
 
 ```powershell
 npm run build

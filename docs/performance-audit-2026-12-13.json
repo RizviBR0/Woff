@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-13",
+  "revision": "21f7c54",
+  "scope": "Woff production build and aggregate diagnostics. No private user flows executed.",
+  "vercel": {
+    "origin": "https://woff-three.vercel.app",
+    "project": "woff",
+    "status": "READY",
+    "region": "sin1",
+    "node": "22.x",
+    "first_load_js_kb": {"/": 159, "/new": 119, "/[slug]": 331, "/[slug]/[note_slug]": 394, "/n/[note_slug]": 394, "/s/[token]": 493, "/dashboard": 183, "/account": 140, "/checkout": 140, "/sign-in": 128, "/online-notepad": 143, "/help": 142, "/blog": 141},
+    "project_errors_previous_24h": {"account_not_linked": 11, "invalid_recovery_or_expired_room": 4, "missing_active_transfer_approval": 3},
+    "limits": "The project error summary can span builds. Observability function percentiles and Speed Insights queries returned HTTP 402.",
+    "checked_at_utc": "2026-12-13T12:33Z",
+    "ready_at_utc": "2026-12-13T12:25:19.700Z"
+  },
+  "homepage": {
+    "method": "Headless Edge 159.0.4402.55. Fresh context per navigation, no clicks, one workstation. All homepage navigations returned HTTP 200 and x-vercel-cache HIT. Largest paint was H1. Resource Timing transferSize includes response headers. Layout shift is the sum without recent input during this short observation, not a field percentile.",
+    "desktop": "1366x900, native connection, observe until load + 2250 ms",
+    "mobile": "390x844 with touch, 131072 B/s in each direction, 150 ms configured latency, 4x CPU slowdown, observe until load + 4000 ms",
+    "desktop_runs": {
+      "transfer_bytes": 596019,
+      "bytes_by_kind": {"html": 14913, "font": 174820, "css": 39174, "js": 197376, "other": 33006, "image": 136420, "auth": 310},
+      "font_files": 6,
+      "samples": [
+        {"ttfb_ms": 154, "fcp_ms": 1196, "lcp_ms": 1196, "load_ms": 529, "cls_sum": 0, "longest_task_ms": 83, "requests": 40, "session_requests": 1},
+        {"ttfb_ms": 154, "fcp_ms": 436, "lcp_ms": 436, "load_ms": 464, "cls_sum": 0, "longest_task_ms": 66, "requests": 40, "session_requests": 1},
+        {"ttfb_ms": 121, "fcp_ms": 444, "lcp_ms": 444, "load_ms": 469, "cls_sum": 0, "longest_task_ms": 67, "requests": 40, "session_requests": 1}
+      ]
+    },
+    "mobile_runs": {
+      "transfer_bytes": 551228,
+      "bytes_by_kind": {"html": 14913, "font": 174820, "css": 39174, "js": 174734, "image": 136420, "other": 10857, "auth": 310},
+      "font_files": 6,
+      "samples": [
+        {"ttfb_ms": 266, "fcp_ms": 3100, "lcp_ms": 3584, "load_ms": 4762, "cls_sum": 0.0021, "longest_task_ms": 236, "requests": 31, "session_requests": 1},
+        {"ttfb_ms": 285, "fcp_ms": 3488, "lcp_ms": 3488, "load_ms": 4786, "cls_sum": 0.0021, "longest_task_ms": 199, "requests": 31, "session_requests": 1},
+        {"ttfb_ms": 238, "fcp_ms": 3536, "lcp_ms": 3536, "load_ms": 4732, "cls_sum": 0.0021, "longest_task_ms": 288, "requests": 31, "session_requests": 1}
+      ]
+    },
+    "sample_image": "woff-composer.png",
+    "sample_image_transfer_bytes": 133742
+  },
+  "preload_comparison": {
+    "method": "Same mobile profile, 5 fresh pairs. Alternating order. Intercept only GET / in both arms, fetch and fulfill the HTML without compression. In the variant omit only Almarai font preload links and their matching Next.js preload hints. Keep font CSS and files available. Observe until load + 2000 ms. Compare only within this experiment.",
+    "control_font_count": 6,
+    "variant_font_count": 2,
+    "control_font_bytes": 174820,
+    "variant_font_bytes": 100156,
+    "order": "Control first in pairs 1, 3 and 5. Variant first in pairs 2 and 4.",
+    "control": [
+      {"ttfb_ms": 231, "fcp_ms": 2972, "lcp_ms": 3872, "load_ms": 4715, "cls_sum": 0.0021, "longest_task_ms": 284, "requests": 33, "session_requests": 2},
+      {"ttfb_ms": 94, "fcp_ms": 2976, "lcp_ms": 2976, "load_ms": 4586, "cls_sum": 0.0021, "longest_task_ms": 344, "requests": 32, "session_requests": 1},
+      {"ttfb_ms": 89, "fcp_ms": 3320, "lcp_ms": 3320, "load_ms": 4559, "cls_sum": 0.0021, "longest_task_ms": 344, "requests": 32, "session_requests": 1},
+      {"ttfb_ms": 98, "fcp_ms": 2908, "lcp_ms": 3292, "load_ms": 4731, "cls_sum": 0.0021, "longest_task_ms": 179, "requests": 33, "session_requests": 2},
+      {"ttfb_ms": 77, "fcp_ms": 3324, "lcp_ms": 3324, "load_ms": 4563, "cls_sum": 0.0021, "longest_task_ms": 290, "requests": 32, "session_requests": 1}
+    ],
+    "variant": [
+      {"ttfb_ms": 89, "fcp_ms": 2868, "lcp_ms": 2868, "load_ms": 4117, "cls_sum": 0, "longest_task_ms": 249, "requests": 28, "session_requests": 1},
+      {"ttfb_ms": 94, "fcp_ms": 2368, "lcp_ms": 2368, "load_ms": 3958, "cls_sum": 0.0021, "longest_task_ms": 369, "requests": 28, "session_requests": 1},
+      {"ttfb_ms": 81, "fcp_ms": 2296, "lcp_ms": 2748, "load_ms": 4047, "cls_sum": 0.0021, "longest_task_ms": 248, "requests": 29, "session_requests": 2},
+      {"ttfb_ms": 104, "fcp_ms": 2320, "lcp_ms": 2688, "load_ms": 4001, "cls_sum": 0.0021, "longest_task_ms": 285, "requests": 28, "session_requests": 1},
+      {"ttfb_ms": 87, "fcp_ms": 2468, "lcp_ms": 2468, "load_ms": 3963, "cls_sum": 0.0021, "longest_task_ms": 482, "requests": 28, "session_requests": 1}
+    ]
+  },
+  "supabase": {
+    "project": "WoffNote Share",
+    "region": "ap-southeast-1",
+    "status": "ACTIVE_HEALTHY",
+    "postgres": "17.6",
+    "storage": {"bucket": "files", "public": false, "max_bytes": 52428800},
+    "edge": {
+      "from_utc": "2026-12-12T12:30:00Z",
+      "to_utc": "2026-12-13T12:30:00Z",
+      "method": "Selected groups of edge_logs by request type and HTTP status. Exact ClickHouse quantiles of response.origin_time in ms. Node and web reflect x-client-info. Service timings exclude the browser interaction. Sparse groups have no reported p95.",
+      "groups": [
+        {"path_group": "storage/sign", "method": "POST", "http": 200, "n": 105, "p50_ms": 20, "p95_ms": 129, "max_ms": 879},
+        {"path_group": "rpc/open_space", "method": "POST", "http": 200, "client": "web", "n": 46, "p50_ms": 77, "p95_ms": 165, "max_ms": 245},
+        {"path_group": "table/spaces", "method": "GET", "http": 200, "n": 46, "p50_ms": 108, "p95_ms": 607, "max_ms": 768},
+        {"path_group": "storage/sign", "method": "GET", "http": 200, "n": 40, "p50_ms": 305, "p95_ms": 673, "max_ms": 1025},
+        {"path_group": "rpc/open_space", "method": "POST", "http": 200, "client": "node", "n": 39, "p50_ms": 67, "p95_ms": 790, "max_ms": 809},
+        {"path_group": "rpc/ensure_sender_account", "method": "POST", "http": 200, "n": 20, "p50_ms": 110, "max_ms": 1034},
+        {"path_group": "storage/sign", "method": "GET", "http": 206, "n": 19, "p50_ms": 133, "max_ms": 745},
+        {"path_group": "rpc/open_space", "method": "POST", "http": 400, "client": "node", "n": 18, "p50_ms": 160, "max_ms": 1016},
+        {"path_group": "rpc/get_sender_dashboard", "method": "POST", "http": 200, "n": 16, "p50_ms": 45, "max_ms": 146},
+        {"path_group": "table/assets", "method": "GET", "http": 200, "n": 10, "p50_ms": 255, "max_ms": 749},
+        {"path_group": "storage/upload", "method": "POST", "http": 201, "n": 7, "p50_ms": 808, "max_ms": 1341},
+        {"path_group": "rpc/create_space", "method": "POST", "http": 200, "n": 5, "p50_ms": 268, "max_ms": 1197},
+        {"path_group": "rpc/create_file_entry", "method": "POST", "http": 200, "n": 3, "p50_ms": 142, "max_ms": 171},
+        {"path_group": "storage/sign", "method": "GET", "http": 304, "n": 3, "p50_ms": 70, "max_ms": 71},
+        {"path_group": "rpc/reserve_upload_batch", "method": "POST", "http": 200, "n": 3, "p50_ms": 229, "max_ms": 238},
+        {"path_group": "rpc/create_note_entry", "method": "POST", "http": 200, "n": 1, "p50_ms": 68, "max_ms": 68},
+        {"path_group": "rpc/save_note_snapshot", "method": "POST", "http": 200, "n": 1, "p50_ms": 37, "max_ms": 37}
+      ],
+      "postgres_messages_matching_room_not_found_or_expired": 18
+    },
+    "pg_stat_statements": {
+      "method": "Cumulative, matched PostgREST statement groups by operation name, call-weighted SQL time. Entry start dates vary. Includes earlier app versions.",
+      "groups": [
+        {"op": "open_space", "n": 2252, "mean_ms": 18.23, "max_ms": 262.86, "earliest_since": "2026-07-23"},
+        {"op": "consume_rate_limit", "n": 404, "mean_ms": 4.14, "max_ms": 75.65, "earliest_since": "2026-07-23"},
+        {"op": "reserve_upload_batch", "n": 330, "mean_ms": 38.57, "max_ms": 1705.61, "earliest_since": "2026-07-23"},
+        {"op": "create_space", "n": 288, "mean_ms": 84.87, "max_ms": 358.19, "earliest_since": "2026-07-23"},
+        {"op": "create_file_entry", "n": 280, "mean_ms": 20.98, "max_ms": 234.71, "earliest_since": "2026-07-23"},
+        {"op": "open_note", "n": 255, "mean_ms": 7.91, "max_ms": 125.87, "earliest_since": "2026-07-23"},
+        {"op": "ensure_sender_account", "n": 221, "mean_ms": 5.04, "max_ms": 115.03, "earliest_since": "2026-10-04"},
+        {"op": "join_space", "n": 149, "mean_ms": 13.44, "max_ms": 90.17, "earliest_since": "2026-07-23"},
+        {"op": "save_note_snapshot", "n": 144, "mean_ms": 5.51, "max_ms": 96, "earliest_since": "2026-09-30"},
+        {"op": "get_sender_dashboard", "n": 101, "mean_ms": 21.62, "max_ms": 157.62, "earliest_since": "2026-10-04"},
+        {"op": "create_note_entry", "n": 77, "mean_ms": 27.76, "max_ms": 147.17, "earliest_since": "2026-07-23"},
+        {"op": "register_note_asset", "n": 50, "mean_ms": 4.17, "max_ms": 27.66, "earliest_since": "2026-07-23"}
+      ]
+    },
+    "cron_previous_24h": [
+      {"name": "woff-clean-extension-storage", "runs": 1440, "failed": 0, "mean_ms": 15.76},
+      {"name": "woff-expire-extension-files", "runs": 288, "failed": 0, "mean_ms": 13.15},
+      {"name": "woff-expire-spaces", "runs": 1440, "failed": 0, "mean_ms": 14.34}
+    ],
+    "snapshot": {"active_rooms": 3, "unlimited": 1, "max_active_entries": 1, "queued_file_deletions": 0, "queued_room_deletions": 0},
+    "performance_advisories": {"unindexed_foreign_keys": 1, "unused_indexes": 9}
+  }
+}

@@ -550,65 +550,43 @@ export function ActivitySidebar({
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [filterOpen, setFilterOpen] = useState(false);
 
-  const items = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return entries
-      .filter((e) => {
-        const type = getItemType(e);
-        if (type === "unknown") return false;
-
-        if (activeFilter === "images" && type !== "image") return false;
-        if (activeFilter === "videos" && type !== "video") return false;
-        if (activeFilter === "files" && type !== "file") return false;
-        if (activeFilter === "notes" && type !== "note") return false;
-
-        if (q) {
-          if (type === "note") {
-            return extractNoteTitle(e, "note").toLowerCase().includes(q);
-          }
-          const metaItems = getMetaItems(e);
-          if (metaItems.length > 0) {
-            const matchesName = metaItems.some((item) =>
-              (item.name || "").toLowerCase().includes(q)
-            );
-            if (matchesName) return true;
-            if (type === "video") {
-              return "video videos clip".includes(q);
-            }
-            if (type === "image") {
-              const isDrawing =
-                e.meta?.presentation === "drawing" ||
-                e.meta?.type === "drawing";
-              return (isDrawing ? "drawing image" : "photo image").includes(q);
-            }
-            return false;
-          }
-          const legacy = extractLegacyImageUrls(e);
-          if (legacy) {
-            const label =
-              legacy.kind === "drawing" ? "drawing image" : "photo image";
-            return label.includes(q);
-          }
-          return false;
+  const search = React.useDeferredValue(searchQuery.trim().toLowerCase());
+  const indexed = useMemo(() => entries.flatMap(entry => {
+    const type = getItemType(entry);
+    if (type === "unknown") return [];
+    const terms: string[] = [];
+    if (type === "note") {
+      terms.push(extractNoteTitle(entry, "note").toLowerCase());
+    } else {
+      const files = getMetaItems(entry);
+      if (files.length) {
+        for (const file of files) terms.push((file.name || "").toLowerCase());
+        if (type === "video") terms.push("video videos clip");
+        if (type === "image") {
+          const drawing = entry.meta?.presentation === "drawing" || entry.meta?.type === "drawing";
+          terms.push(drawing ? "drawing image" : "photo image");
         }
-        return true;
-      })
-      .slice()
-      .sort(
-        (a, b) =>
-          (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)
-      );
-  }, [entries, activeFilter, searchQuery]);
+      } else {
+        const legacy = extractLegacyImageUrls(entry);
+        if (legacy) terms.push(legacy.kind === "drawing" ? "drawing image" : "photo image");
+      }
+    }
+    return [{ entry, filter: type + "s", terms, time: Date.parse(entry.created_at) || 0 }];
+  }).sort((a, b) => b.time - a.time), [entries]);
+
+  const dated = useMemo(() => indexed.map(item => ({
+    ...item, date: formatActivityDate(item.entry.created_at, clientNow),
+  })), [indexed, clientNow]);
 
   const groupedItems = useMemo(() => {
     const groups: Record<string, Entry[]> = {};
-    items.forEach((item) => {
-      const dateKey = formatActivityDate(item.created_at, clientNow);
-      if (!groups[dateKey]) groups[dateKey] = [];
-      groups[dateKey].push(item);
-    });
+    for (const item of dated) {
+      if (activeFilter !== "all" && activeFilter !== item.filter) continue;
+      if (search && !item.terms.some(term => term.includes(search))) continue;
+      (groups[item.date] ??= []).push(item.entry);
+    }
     return groups;
-  }, [items, clientNow]);
+  }, [dated, activeFilter, search]);
 
   const [downloadingEntryId, setDownloadingEntryId] = useState<string | null>(
     null

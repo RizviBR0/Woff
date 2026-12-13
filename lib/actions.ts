@@ -19,6 +19,7 @@ import {
   requireAnonymousUser,
 } from "@/lib/supabase";
 
+const fastRpc = process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true";
 const noteId = customAlphabet(
   "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz",
   6,
@@ -268,10 +269,16 @@ export async function recoverSpace(
 
 export async function createSpace(template?: "project-handoff"): Promise<Space> {
   const { supabase, user } = await requireAnonymousUser();
-  let { data, error } = template
+  const atomicHandoff = template && fastRpc;
+  let { data, error } = atomicHandoff
+    ? await supabase.rpc("create_handoff", {
+        p_display_name: displayNameForDevice(user.id), p_note_slug: noteId(), p_public_code: noteId(),
+        p_html: sanitizeNoteHtml(HANDOFF_HTML), p_document: HANDOFF_JSON,
+      })
+    : template
     ? await supabase.rpc("create_room_from_template", { p_device_id: displayNameForDevice(user.id) })
     : await supabase.rpc("create_space", { p_display_name: displayNameForDevice(user.id) });
-  if (template && error?.message === "Pro is required") {
+  if (template && !atomicHandoff && error?.message === "Pro is required") {
     ({ data, error } = await supabase.rpc("create_space", { p_display_name: displayNameForDevice(user.id) }));
   }
 
@@ -286,7 +293,7 @@ export async function createSpace(template?: "project-handoff"): Promise<Space> 
     invitation_id?: string;
   } & Partial<Space>;
   const space = payload.space ?? (payload as Space);
-  if (template) {
+  if (template && !atomicHandoff) {
     try {
       const { noteSlug } = await createNoteEntry(space.id, "Project handoff");
       const saved = await saveNoteSnapshot(noteSlug, { title: "Project handoff", content: HANDOFF_HTML, content_json: HANDOFF_JSON, version: 1 });
@@ -408,13 +415,13 @@ export async function createEntry(
   spaceId: string,
   kind: "text" | "image" | "pdf" | "file",
   text?: string,
-  _meta?: Record<string, any>,
+  operationId?: string,
 ): Promise<Entry> {
   if (kind !== "text") {
     throw new Error("Files and media must be uploaded through upload intents");
   }
   const { supabase, user } = await requireAnonymousUser();
-  await assertRateLimit(supabase, "create_entry", 60);
+  if (!fastRpc) await assertRateLimit(supabase, "create_entry", 60);
   const cleanText = typeof text === "string" ? text.trim() : "";
 
   if (!cleanText) {
@@ -433,6 +440,13 @@ export async function createEntry(
     throw new Error("Messages cannot start with a reserved entry prefix");
   }
 
+  if (fastRpc) {
+    const { data, error } = await supabase.rpc("write_room_message", {
+      p_space_id: spaceId, p_entry_id: null, p_text: cleanText, p_operation_id: operationId ?? null,
+    });
+    if (error || !data) throw new Error(error?.message || "Unable to post this entry");
+    return data;
+  }
   const { data, error } = await supabase
     .from("entries")
     .insert({
@@ -457,7 +471,7 @@ export async function updateTextEntry(
   text: string,
 ): Promise<Entry> {
   const { supabase, user } = await requireAnonymousUser();
-  await assertRateLimit(supabase, "update_entry", 60);
+  if (!fastRpc) await assertRateLimit(supabase, "update_entry", 60);
   const cleanText = typeof text === "string" ? text.trim() : "";
 
   if (!cleanText) {
@@ -473,6 +487,13 @@ export async function updateTextEntry(
     throw new Error("Messages cannot start with a reserved entry prefix");
   }
 
+  if (fastRpc) {
+    const { data, error } = await supabase.rpc("write_room_message", {
+      p_space_id: null, p_entry_id: entryId, p_text: cleanText,
+    });
+    if (error || !data) throw new Error(error?.message || "Unable to edit this message");
+    return data;
+  }
   const { data: existing } = await supabase
     .from("entries")
     .select("id, kind, text, meta, created_by_device_id")
@@ -798,6 +819,40 @@ export async function openOrCreateNoteForMarkdownFile({
   return { noteSlug };
 }
 
+function noteFromSnapshot(openedNote: Note & { content_html?: string }): Note {
+  return {
+    id: openedNote.id,
+    slug: openedNote.slug,
+    title: openedNote.title,
+    content: sanitizeNoteHtml(openedNote.content_html || ""),
+    content_json: openedNote.content_json,
+    public_code: openedNote.public_code,
+    visibility: openedNote.visibility,
+    font_family: openedNote.font_family,
+    space_id: openedNote.space_id,
+    space_slug: openedNote.space_slug,
+    created_by_device_id: openedNote.created_by_device_id,
+    created_at: openedNote.created_at,
+    updated_at: openedNote.updated_at,
+    is_locked: openedNote.is_locked,
+    is_owner: openedNote.is_owner,
+    can_edit: openedNote.can_edit,
+    version: openedNote.version,
+  };
+}
+
+export async function getInvitedNote(noteSlug: string, token: string) {
+  if (!NOTE_SLUG_PATTERN.test(noteSlug) || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const { supabase, user } = await requireAnonymousUser();
+  const { data, error } = await supabase.rpc("open_invited_note", {
+    p_token: token, p_note_slug: noteSlug, p_display_name: displayNameForDevice(user.id),
+  });
+  if (error || !data?.room?.id) return null;
+  const note = data.note ? noteFromSnapshot(data.note) : await getNote(noteSlug);
+  if (!note || note.space_id !== data.room.id || note.is_locked) return null;
+  return { note, room: data.room as Pick<Space, "id" | "slug" | "access_version"> };
+}
+
 export async function getNote(noteSlug: string): Promise<Note | null> {
   if (!NOTE_SLUG_PATTERN.test(noteSlug)) return null;
   const { supabase, user } = await requireAnonymousUser();
@@ -809,27 +864,7 @@ export async function getNote(noteSlug: string): Promise<Note | null> {
     if (/invitation|required|closed|not found|expired|Invalid room/i.test(openError.message)) return null;
     throw new Error("Unable to open note. Please try again.");
   }
-  if (openedNote) {
-    return {
-      id: openedNote.id,
-      slug: openedNote.slug,
-      title: openedNote.title,
-      content: sanitizeNoteHtml(openedNote.content_html || ""),
-      content_json: openedNote.content_json,
-      public_code: openedNote.public_code,
-      visibility: openedNote.visibility,
-      font_family: openedNote.font_family,
-      space_id: openedNote.space_id,
-      space_slug: openedNote.space_slug,
-      created_by_device_id: openedNote.created_by_device_id,
-      created_at: openedNote.created_at,
-      updated_at: openedNote.updated_at,
-      is_locked: openedNote.is_locked,
-      is_owner: openedNote.is_owner,
-      can_edit: openedNote.can_edit,
-      version: openedNote.version,
-    };
-  }
+  if (openedNote) return noteFromSnapshot(openedNote);
 
   // Legacy notes that have not yet been migrated still use the original room
   // entry lookup below.

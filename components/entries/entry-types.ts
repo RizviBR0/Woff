@@ -11,6 +11,7 @@ export interface Entry {
   // Optimistic UI fields
   isLoading?: boolean;
   uploadProgress?: number;
+  progressSource?: ReturnType<typeof import("@/lib/upload-metadata").createProgress>;
   uploadMessage?: string;
   isError?: boolean;
 }

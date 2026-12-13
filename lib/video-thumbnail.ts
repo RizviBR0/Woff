@@ -71,7 +71,7 @@ function encodeCanvasWithinBudget(
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return { isBlack: false };
 
-  const edgeSteps = [initialMaxEdge, Math.min(initialMaxEdge, 360), 280, 220];
+  const edgeSteps = new Set([initialMaxEdge, 360, 280, 220].filter(edge => edge <= initialMaxEdge));
   const qualitySteps = [0.74, 0.58, 0.44];
   let checkedBlack = false;
   let frameIsBlack = false;
@@ -392,14 +392,11 @@ export function requestLazyVideoPoster(
       resolve(null);
     };
     signal?.addEventListener("abort", onAbort, { once: true });
-    lazyQueue.push({
-      url,
-      signal,
-      resolve: (value) => {
-        signal?.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-    });
+    job.resolve = (value) => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(value);
+    };
+    lazyQueue.push(job);
     drainLazyQueue();
   });
 }

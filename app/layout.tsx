@@ -13,6 +13,7 @@ const inter = Inter({
 });
 
 const almarai = Almarai({
+  preload: false,
   subsets: ["arabic"],
   weight: ["300", "400", "700", "800"],
   variable: "--font-almarai",

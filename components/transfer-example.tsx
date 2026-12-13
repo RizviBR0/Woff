@@ -109,7 +109,7 @@ export function TransferExample() {
       <div ref={sample} id="sample-transfer" className={styles.printPosition}>
         <div id="sample-preview" className={styles.print}>
           <div className={styles.picture}>
-            <Image key={path} src={path} alt={example.alt} fill unoptimized className="object-contain" />
+            <Image key={path} src={path} alt={example.alt} fill sizes="(max-width: 760px) 94vw, 540px" className="object-contain" />
             {step === 1 && qr !== "unavailable" && (
               <div className={styles.qr}>
                 {qr ? <Image src={qr} unoptimized width={160} height={160} className="rounded-lg" alt="Scan to open the Woff screenshot" /> :

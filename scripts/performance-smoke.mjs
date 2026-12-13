@@ -2,7 +2,8 @@ import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
-process.loadEnvFile('.env.local');
+import { verifiedFixture } from './performance-fixture.mjs';
+const base = await verifiedFixture();
 const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 let fixtureId;
 
@@ -12,7 +13,6 @@ const page = await context.newPage();
 const metrics = [];
 let requests = 0;
 page.on('request', () => requests++);
-const base = process.env.PERFORMANCE_URL || 'http://localhost:3001';
 try {
   await page.goto(base);
   const before = requests;
@@ -28,7 +28,7 @@ try {
   await page.locator('.tiptap').waitFor({ timeout: 60000 });
   metrics.push({ operation: 'note-create', milliseconds: Math.round(performance.now() - noteStart), requests: requests - noteRequests });
   console.log(JSON.stringify(metrics));
-  if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify({ samples: 1, metrics }, null, 2));
+  if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify({ samples: 1, metrics }, null, 2), { flag: 'wx' });
 } finally {
   if (fixtureId) await service.from('spaces').delete().eq('id', fixtureId);
   await browser.close();

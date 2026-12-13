@@ -113,7 +113,7 @@ export function ShareSamples({ limits }: { limits: string }) {
           )}
           {example.label === "Photos" && (
             <a className={styles.snapshot} href="/samples/woff-notebook.png" download aria-label="Download Woff notebook screenshot">
-              <Image src="/samples/woff-notebook.png" alt="Woff’s spiral notebook with a sample room code" width={1218} height={810} unoptimized />
+              <Image src="/samples/woff-notebook.png" alt="Woff’s spiral notebook with a sample room code" width={1218} height={810} sizes="(max-width: 760px) 94vw, 540px" />
               <span>woff-notebook.png <Download size={17} aria-hidden /></span>
             </a>
           )}

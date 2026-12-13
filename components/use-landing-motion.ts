@@ -142,18 +142,29 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
     draw();
   };
 
-  const observer = new ResizeObserver(measure);
+  // Window resize, fonts and multiple observed holders can change together.
+  // Read the final positions once per frame without altering the flight path.
+  let measurement = 0;
+  const scheduleMeasurement = () => {
+    if (measurement) return;
+    measurement = requestAnimationFrame(() => {
+      measurement = 0;
+      measure();
+    });
+  };
+  const observer = new ResizeObserver(scheduleMeasurement);
   for (const element of [flightOrigin, intro, notebook, pencilOrigin, guide, title, sample, ...steps.children]) {
     observer.observe(element);
   }
-  window.addEventListener("resize", measure);
+  window.addEventListener("resize", scheduleMeasurement);
   lenis.on("scroll", () => draw());
   measure();
 
   return () => {
     lenis.destroy();
     observer.disconnect();
-    window.removeEventListener("resize", measure);
+    cancelAnimationFrame(measurement);
+    window.removeEventListener("resize", scheduleMeasurement);
     wind.destroy();
     pencil.removeAttribute("data-landed");
     trace.destroy();

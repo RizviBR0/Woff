@@ -31,7 +31,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+
 import { toast } from "sonner";
 import { type RoomDeliveryMode, type Space, recoverSpace, createRoomInvitation, setRoomAccess, rotateRoomCode, recordRoomEvent, rotateRoomRecoveryKey } from "@/lib/actions";
 import { roomSharePath } from "@/lib/room-links";
@@ -60,8 +60,16 @@ import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { useSpaceSound } from "@/lib/hooks/use-space-sound";
 import { useSpaceRealtime } from "@/lib/hooks/use-space-realtime";
 import { SpaceModals } from "@/components/space/space-modals";
-import { RoomSharingControls } from "@/components/space/room-sharing-controls";
 import { useClientNow } from "@/lib/hooks/use-client-now";
+
+const RoomSharingControls = dynamic(
+  () => import("./space/room-sharing-controls").then(module => module.RoomSharingControls),
+  { loading: () => <p role="status">Loading sharing controls…</p> },
+);
+function warmSharingControls() {
+  void import("./space/room-sharing-controls").catch(() => undefined);
+}
+const UnreadDivider = dynamic(() => import("./space/unread-divider"));
 
 const ActivitySidebar = dynamic(
   () => import("./activity-sidebar").then((module) => module.ActivitySidebar),
@@ -164,7 +172,7 @@ export function SpaceContainer({
     setSpace(updated);
     if (previous.slug !== next.slug) router.replace(`/${next.slug}`);
   }, [router]);
-  const prefersReducedMotion = useReducedMotion();
+  const [accessLost, setAccessLost] = useState(false);
   const { playMessageChime } = useSpaceSound();
 
   const {
@@ -185,8 +193,14 @@ export function SpaceContainer({
     currentDeviceId,
     onIncomingMessage: playMessageChime,
     onRoomUpdated: handleRoomUpdate,
+    onAccessLost: () => setAccessLost(true),
   });
 
+  // Retain only the active divider until its exit transition finishes.
+  const [dividerId, setDividerId] = useState<string | null>(null);
+  useEffect(() => {
+    if (firstUnseenEntryId) setDividerId(firstUnseenEntryId);
+  }, [firstUnseenEntryId]);
   const hasPosted = entries.length > 0;
   const [keepInitialComposerDuringUpload, setKeepInitialComposerDuringUpload] =
     useState(false);
@@ -225,6 +239,16 @@ export function SpaceContainer({
     effectiveExpiry && clientNow !== null && Date.parse(effectiveExpiry) <= clientNow,
   );
   const canPost = !roomExpired && (isCreator || (space.can_write ?? space.delivery_mode !== "read_only"));
+  const pendingInvite = useRef<{ key: string; request: ReturnType<typeof createRoomInvitation> } | null>(null);
+  const prepareInvitation = useCallback(() => {
+    const key = `${space.id}:${space.access_version}:${space.expires_at}`;
+    if (pendingInvite.current?.key === key) return pendingInvite.current.request;
+    const request = createRoomInvitation(space.id).finally(() => {
+      if (pendingInvite.current?.request === request) pendingInvite.current = null;
+    });
+    pendingInvite.current = { key, request };
+    return request;
+  }, [space.id, space.access_version, space.expires_at]);
   const shareUrl = typeof window === "undefined" ? "" : window.location.origin + roomSharePath(space.slug, inviteToken);
 
   useEffect(() => {
@@ -255,8 +279,9 @@ export function SpaceContainer({
       return;
     }
 
+    setInviteToken("");
     if (isCreator) {
-      void createRoomInvitation(space.id)
+      void prepareInvitation()
         .then((invitation) => {
           if (cancelled) return;
           setInviteToken(invitation.token);
@@ -272,7 +297,7 @@ export function SpaceContainer({
     return () => {
       cancelled = true;
     };
-  }, [isCreator, space]);
+  }, [isCreator, space, prepareInvitation]);
 
   const rotateInvitation = async () => {
     setAccessBusy(true);
@@ -462,11 +487,13 @@ export function SpaceContainer({
   };
 
   const handleShare = useCallback(async () => {
+    warmSharingControls();
     try {
       let token = inviteToken;
       if (space.secure_invites && !token) {
         if (!isCreator) { toast.info("Ask the owner for an invitation link to share."); return; }
-        const invitation = await createRoomInvitation(space.id);
+        const invitation = await prepareInvitation();
+        if (currentSpaceRef.current.access_version != null && invitation.access_version !== currentSpaceRef.current.access_version) return;
         token = invitation.token;
         setInviteToken(token);
         rememberSpaceInvitation(space, token, invitation.access_version);
@@ -475,7 +502,7 @@ export function SpaceContainer({
       setMobileSidebarOpen(false);
       void recordRoomEvent(space.id, "share_initiated");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to prepare invitation"); }
-  }, [inviteToken, isCreator, space]);
+  }, [inviteToken, isCreator, space, prepareInvitation]);
 
   const renderSettingsContent = (closeSettings: () => void) => (
     <div className="space-y-3 p-4">
@@ -586,6 +613,8 @@ export function SpaceContainer({
               <Button
                 variant="ghost"
                 type="button"
+                onPointerEnter={warmSharingControls}
+                onFocus={warmSharingControls}
                 onClick={() => void handleShare()}
                 className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
               >
@@ -705,6 +734,8 @@ export function SpaceContainer({
       </main>
     );
   }
+
+  if (accessLost) return <main className="p-8 text-center">This room is no longer available. <Link href="/" className="underline">Go home</Link></main>;
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -831,6 +862,8 @@ export function SpaceContainer({
                   size="sm"
                   variant="outline"
                   className="h-10 w-10 gap-0 rounded-lg border-transparent bg-foreground p-0 text-background hover:bg-foreground/85 hover:text-background sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
+                  onPointerEnter={warmSharingControls}
+                  onFocus={warmSharingControls}
                   onClick={handleShare}
                   aria-label="Share room"
                 >
@@ -853,39 +886,9 @@ export function SpaceContainer({
                       <div className="mx-auto max-w-2xl space-y-6 py-8">
                         {entries.map((entry) => (
                           <Fragment key={entry.id}>
-                            <AnimatePresence initial={false}>
-                              {entry.id === firstUnseenEntryId && (
-                                <motion.div
-                                  key={`unseen-divider-${entry.id}`}
-                                  initial={
-                                    prefersReducedMotion
-                                      ? { opacity: 0 }
-                                      : { opacity: 0, height: 0, y: 8, scale: 0.98 }
-                                  }
-                                  animate={{ opacity: 1, height: "auto", y: 0, scale: 1 }}
-                                  exit={
-                                    prefersReducedMotion
-                                      ? { opacity: 0 }
-                                      : { opacity: 0, height: 0, y: -6, scale: 0.98 }
-                                  }
-                                  transition={{
-                                    duration: prefersReducedMotion ? 0.12 : 0.34,
-                                    ease: [0.22, 1, 0.36, 1],
-                                  }}
-                                  className="flex origin-center items-center gap-3 overflow-hidden px-3 py-1"
-                                  role="separator"
-                                  aria-label={`${unseenMessageCount} new ${
-                                    unseenMessageCount === 1 ? "message" : "messages"
-                                  }`}
-                                >
-                                  <span className="h-px flex-1 bg-orange-500/35" />
-                                  <span className="px-1 py-1 text-xs font-medium text-orange-800 dark:text-orange-300">
-                                    New {unseenMessageCount > 1 ? `· ${unseenMessageCount}` : ""}
-                                  </span>
-                                  <span className="h-px flex-1 bg-orange-500/35" />
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
+                            {entry.id === (firstUnseenEntryId || dividerId) && (
+                              <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
+                            )}
                             <EntryCard
                               canWrite={canPost}
                               entry={entry}
@@ -967,7 +970,7 @@ export function SpaceContainer({
         setShareModalOpen={setShareModalOpen}
         shareUrl={shareUrl}
         sharingControls={
-          <RoomSharingControls
+          shareModalOpen && <RoomSharingControls
             space={space}
             shareUrl={shareUrl}
             isCreator={isCreator}

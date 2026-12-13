@@ -17,6 +17,7 @@ export function standaloneNoteHtml(
 export async function readNoteImage(
   response: Response,
   remainingBytes: number,
+  reserve?: (bytes: number) => void,
 ): Promise<Blob> {
   const type = (response.headers.get("content-type") || "")
     .split(";")[0]
@@ -44,6 +45,7 @@ export async function readNoteImage(
       if (done) break;
       size += value.byteLength;
       if (size > remainingBytes) throw tooLarge();
+      reserve?.(value.byteLength);
       chunks.push(new Uint8Array(value));
     }
   } catch (error) {
@@ -63,16 +65,21 @@ export async function portableNoteHtml(
     sanitizedContent,
     "text/html",
   );
-  let totalBytes = 0;
-  for (const image of Array.from(document.querySelectorAll("img"))) {
-    signal?.throwIfAborted();
+  let remaining = 64 * 1024 * 1024;
+  const reserve = (bytes: number) => {
+    if (bytes > remaining) throw new Error("Note images are too large. Export them individually.");
+    remaining -= bytes;
+  };
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const queue = Array.from(document.querySelectorAll("img")).values();
+  const embed = async (image: HTMLImageElement) => {
+    controller.signal.throwIfAborted();
     const source = (image.getAttribute("src") || "").trim();
-    if (!source) continue;
+    if (!source) return;
     if (source.startsWith("data:image/")) {
-      totalBytes += source.length;
-      if (totalBytes > 64 * 1024 * 1024)
-        throw new Error("Note images are too large. Export them individually.");
-      continue;
+      reserve(source.length);
+      return;
     }
     let url: URL;
     try {
@@ -85,12 +92,12 @@ export async function portableNoteHtml(
     const response = await fetch(url, {
       credentials:
         url.origin === window.location.origin ? "same-origin" : "omit",
-      signal,
+      signal: controller.signal,
     });
     if (!response.ok)
       throw new Error("A note image is unavailable. Download was cancelled.");
-    const blob = await readNoteImage(response, 64 * 1024 * 1024 - totalBytes);
-    totalBytes += blob.size;
+    const blob = await readNoteImage(response, remaining, reserve);
+    controller.signal.throwIfAborted();
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -99,6 +106,18 @@ export async function portableNoteHtml(
     });
     image.setAttribute("src", data);
     image.removeAttribute("srcset");
+  };
+  // Reserve bytes as chunks arrive so parallel readers share one hard limit.
+  const worker = async () => {
+    for (const image of queue) await embed(image);
+  };
+  signal?.throwIfAborted();
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await Promise.all([worker(), worker()]);
+  } finally {
+    stop();
+    signal?.removeEventListener("abort", stop);
   }
   signal?.throwIfAborted();
   return standaloneNoteHtml(title, document.body.innerHTML);

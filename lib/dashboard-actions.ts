@@ -29,6 +29,11 @@ async function senderClient() {
 
 export async function getSenderDashboard(): Promise<SenderDashboard> {
   const supabase = await senderClient();
+  if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
+    const { data, error } = await supabase.rpc("load_sender", { p_dashboard: true });
+    if (error || !data) throw new Error("Unable to load your dashboard. Please try again.");
+    return data;
+  }
   const { error: ensureError } = await supabase.rpc("ensure_sender_account");
   if (ensureError)
     throw new Error(

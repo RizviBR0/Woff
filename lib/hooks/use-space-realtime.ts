@@ -4,9 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createClientSupabaseClient } from "@/lib/supabase-browser";
 import type { Entry } from "@/components/entry-card";
 import type { Space } from "@/lib/actions";
+import { connectionRefresh } from "@/lib/connection-refresh";
+import { measureOperation } from "@/lib/performance";
 import { displayNameForDevice } from "@/lib/display-name";
 
 const UNSEEN_READING_DWELL_MS = 4_000;
+
+function matchesPending(pending: Entry, incoming: Entry) {
+  if (!pending.id.startsWith("temp-") || pending.kind !== incoming.kind) return false;
+  if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
+    return pending.id === "temp-" + incoming.id;
+  }
+  return pending.isLoading && pending.text === incoming.text;
+}
 
 function dedupeEntries(items: Entry[]): Entry[] {
   const map = new Map<string, Entry>();
@@ -31,6 +41,7 @@ interface UseSpaceRealtimeProps {
   initialEntries: Entry[];
   currentDeviceId?: string | null;
   onIncomingMessage?: () => void;
+  onAccessLost?: () => void;
   onRoomUpdated?: (room: Space) => void;
 }
 
@@ -40,6 +51,7 @@ export function useSpaceRealtime({
   currentDeviceId,
   onIncomingMessage,
   onRoomUpdated,
+  onAccessLost,
 }: UseSpaceRealtimeProps) {
   const [entries, setEntriesState] = useState<Entry[]>(() =>
     dedupeEntries(initialEntries),
@@ -57,10 +69,11 @@ export function useSpaceRealtime({
   const entriesRef = useRef<Entry[]>(entries);
   entriesRef.current = entries;
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const knownEntryIdsRef = useRef(
-    new Set(dedupeEntries(initialEntries).map((e) => e.id)),
-  );
+  const [knownIds] = useState(() => new Set(entries.map(e => e.id)));
+  const knownEntryIdsRef = useRef(knownIds);
   const onIncomingMessageRef = useRef(onIncomingMessage);
+  const onAccessLostRef = useRef(onAccessLost);
+  onAccessLostRef.current = onAccessLost;
   const onRoomUpdatedRef = useRef(onRoomUpdated);
   const roomRef = useRef(space);
   useEffect(() => {
@@ -88,6 +101,7 @@ export function useSpaceRealtime({
   const setEntries = useCallback((action: React.SetStateAction<Entry[]>) => {
     setEntriesState((prev) => {
       const next = typeof action === "function" ? action(prev) : action;
+      if (next === prev) return prev;
       const deduped = dedupeEntries(next);
       entriesRef.current = deduped;
       for (const entry of deduped) {
@@ -207,11 +221,7 @@ export function useSpaceRealtime({
       const matchedPending =
         currentDeviceId && newEntry.created_by_device_id === currentDeviceId
           ? currentEntries.find(
-              (e) =>
-                e.isLoading &&
-                e.id.startsWith("temp-") &&
-                e.kind === newEntry.kind &&
-                e.text === newEntry.text,
+              (e) => matchesPending(e, newEntry),
             )
           : undefined;
 
@@ -239,11 +249,7 @@ export function useSpaceRealtime({
           newEntry.created_by_device_id === currentDeviceId
         ) {
           const pendingIdx = prev.findIndex(
-            (e) =>
-              e.isLoading &&
-              e.id.startsWith("temp-") &&
-              e.kind === newEntry.kind &&
-              e.text === newEntry.text,
+            (e) => matchesPending(e, newEntry),
           );
           if (pendingIdx !== -1) {
             const pendingEntry = prev[pendingIdx];
@@ -346,13 +352,21 @@ export function useSpaceRealtime({
       if (reconciling) { reconcileAgain = true; return; }
       reconciling = true;
       changes.clear();
-      // Room codes can change. Resolve this already-authorized room by UUID so
-      // reconnecting never joins an unrelated room through a retired code.
-      void Promise.resolve(supabase.from("spaces").select("slug").eq("id", space.id).maybeSingle())
-        .then(async ({ data: room, error: lookupError }) => {
-          if (disposed || lookupError || !room?.slug) return;
-          const { data, error } = await supabase.rpc("open_space", { p_slug: room.slug, p_display_name: displayNameForDevice(presenceKey) });
-          if (disposed || error || data?.space?.id !== space.id) return;
+      void measureOperation("room-sync", async () => {
+        if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
+          return await supabase.rpc("member_snapshot", { p_space_id: space.id });
+        }
+        const { data: room, error } = await supabase.from("spaces").select("slug").eq("id", space.id).maybeSingle();
+        if (disposed || error || !room?.slug) return { data: null, error };
+        return await supabase.rpc("open_space", { p_slug: room.slug, p_display_name: displayNameForDevice(presenceKey) });
+      }).then(({ data, error }) => {
+          if (disposed || error) return;
+          if (!data) {
+            setEntries([]);
+            onAccessLostRef.current?.();
+            return;
+          }
+          if (data.space?.id !== space.id) return;
           roomRef.current = data.space;
           onRoomUpdatedRef.current?.(data.space);
           const latest = new Map<string, Entry>((data.entries || []).map((entry: Entry) => [entry.id, entry]));
@@ -361,7 +375,7 @@ export function useSpaceRealtime({
             const pending = current.filter(
               (entry) =>
                 (entry.isLoading || entry.isError) &&
-                (entry.id.startsWith("temp-") ||
+                ((entry.id.startsWith("temp-") && !latest.has(entry.id.slice(5))) ||
                   entry.id.startsWith("placeholder-")),
             );
             const next = [...latest.values(), ...pending].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
@@ -376,6 +390,7 @@ export function useSpaceRealtime({
         });
     };
 
+    const readiness = connectionRefresh(reconcileEntries);
     const channel = supabase
       .channel(`space:${space.id}`, {
         config: { presence: { key: presenceKey } },
@@ -387,7 +402,7 @@ export function useSpaceRealtime({
       .on("system", { event: "*" }, (payload) => {
         // A channel join can finish before a cold Postgres replication worker.
         // Recover writes made between the page snapshot and actual readiness.
-        if (payload.extension === "postgres_changes" && payload.status === "ok") reconcileEntries();
+        if (payload.extension === "postgres_changes" && payload.status === "ok") readiness.replicationReady();
       })
       .on("postgres_changes", {
         event: "UPDATE", schema: "public", table: "spaces", filter: `id=eq.${space.id}`,
@@ -470,16 +485,19 @@ export function useSpaceRealtime({
           void channel.track({ online_at: new Date().toISOString() });
           // Reconcile the initial join and reconnects, replaying concurrent
           // events so a snapshot cannot overwrite newer changes.
-          reconcileEntries();
+          readiness.subscribed();
         } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+          readiness.reset();
           setConnectionStatus("disconnected");
         } else {
+          readiness.reset();
           setConnectionStatus("connecting");
         }
       });
 
     return () => {
       disposed = true;
+      readiness.reset();
       void supabase.removeChannel(channel);
     };
   }, [

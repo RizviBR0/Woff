@@ -34,7 +34,11 @@ export async function GET(
     );
   }
   const objectPath = path.join("/");
+  // Only successful authorized responses expose durations. Never include object
+  // paths, user data, tokens or SQL in these labels.
+  const started = performance.now();
   const { supabase } = await requireAnonymousUser();
+  const sessionReady = performance.now();
   // RLS includes room expiry, revoked invitation grants and note privacy.
   // Embed entry and space in one query to avoid a second database round trip.
   const { data: asset } = await supabase
@@ -44,6 +48,7 @@ export async function GET(
     )
     .eq("bucket_key", objectPath)
     .maybeSingle();
+  const lookupReady = performance.now();
   const entry = asset?.entry as unknown as {
     space_id: string;
     expires_at?: string | null;
@@ -100,6 +105,13 @@ export async function GET(
       }
     });
   const { data: info, error: infoError } = await storageAdmin.storage.from("files").info(objectPath);
+  const infoReady = performance.now();
+  const timings = () => [
+    `session;dur=${Math.round(sessionReady - started)}`,
+    `asset;dur=${Math.round(lookupReady - sessionReady)}`,
+    `metadata;dur=${Math.round(infoReady - lookupReady)}`,
+    `delivery;dur=${Math.round(performance.now() - infoReady)}`,
+  ].join(", ");
   const seconds = Math.min(60, Math.floor((deadline - Date.now()) / 1000));
   if (infoError || !info || !Number.isFinite(seconds) || seconds < 1)
     return NextResponse.json(
@@ -143,6 +155,7 @@ export async function GET(
     }
     if (download !== null || !safeInline) responseHeaders.set("Content-Disposition",
       `attachment; filename="${boundedFilename.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(boundedFilename).replace(/'/g, "%27")}`);
+    responseHeaders.set("Server-Timing", timings());
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
   }
   const { data, error } = await storageAdmin.storage.from("files").createSignedUrl(objectPath, seconds);
@@ -154,5 +167,5 @@ export async function GET(
   const signedUrl = new URL(data.signedUrl);
   if (download !== null || !safeInline) signedUrl.searchParams.set("download", boundedFilename);
   // Transfer bytes directly from Storage; avoid a second server hop and support Range downloads.
-  return NextResponse.redirect(signedUrl, { headers: PRIVATE_HEADERS });
+  return NextResponse.redirect(signedUrl, { headers: { ...PRIVATE_HEADERS, "Server-Timing": timings() } });
 }

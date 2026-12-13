@@ -355,7 +355,7 @@ repository root in separate PowerShell terminals:
 # Terminal 1: keep this process running during verification.
 node supabase/tests/browser-fixture.mjs
 
-# Terminal 2: run the 12 browser journeys with installed Microsoft Edge.
+# Terminal 2: run the browser journeys with installed Microsoft Edge.
 node supabase/tests/browser-fixture-smoke.mjs
 ```
 
@@ -378,7 +378,7 @@ npx --yes agent-browser@0.38.2 --session woff-fixture snapshot -i
 npx --yes agent-browser@0.38.2 --session woff-fixture close
 ```
 
-The smoke verifies these 12 journeys with database assertions as well as the
+The smoke verifies these journeys with database assertions as well as the
 actual browser UI. The server runs in UTC and browser contexts use Asia/Dhaka;
 timestamp assertions cover stable UTC server markup followed by local display,
 and hydration errors fail the run:
@@ -407,6 +407,19 @@ and hydration errors fail the run:
    connection appearing through authorized snapshot reconciliation, without a
    simulated change event. Collapsed sidebar controls also have accessible names
    and correct expansion state.
+13. Separate identical text sends surviving a page reload.
+14. Expiration while a room is open.
+15. Sign-out ending browser data token issuance.
+16. Standard room creation and sender photo preview during delayed image delivery.
+17. Drawing pixels during input, after commit, after undo and redo, and a PNG download.
+18. Pro sharing controls for a custom deadline, a chosen numeric code and a readable room URL.
+
+The fixture also checks private and shared note access in separate sessions. Set
+`$env:NEXT_PUBLIC_WOFF_FAST_RPC='true'` before starting the launcher to exercise
+the additive performance functions. The single-file browser check simulates the
+TUS creation response and image delivery. It runs database reservations and
+publication locally. The drawing check uses a consistent canvas renderer for
+pixel reads so Chromium cannot switch rasterizers between frames.
 
 Results and screenshots are written under ignored `internal/browser-smoke`.
 The verified sender and entitlement are deliberately seeded locally; this does

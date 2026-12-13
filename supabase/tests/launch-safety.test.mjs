@@ -748,5 +748,46 @@ try {
       await Promise.all([storage.end(),deletion.end()]);
     }
   });
+  await check('fast paths preserve membership, message ownership, privacy and atomic handoffs', async () => {
+    const author = preMigrationGuest;
+    await db.query("delete from public.action_rate_limits where user_id=$1", [author]);
+    const create = "select public.create_handoff('Guest','speed-note','SPEED1','<p>Example</p>','{}') result";
+    const handoff = await rpc(author,create);
+    const id = handoff.space.id;
+    const snapshot = user => rpc(user,'select public.member_snapshot($1) result',[id]);
+    assert.equal(await snapshot(fresh),null);
+    const invite = await rpc(fresh,"select public.open_invited_room($1,'Reader') result",[handoff.invite_token]);
+    assert.equal(invite.space.id,id);
+    assert.equal(invite.entries.length,1);
+    assert.ok(!('owner_recovery_hash' in invite.space));
+    const opened = await rpc(fresh,"select public.open_invited_note($1,'Reader','speed-note') result",[handoff.invite_token]);
+    assert.equal(opened.note.space_id,id);
+    assert.equal(opened.note.can_edit,false);
+    assert.equal(opened.entries,undefined);
+    const share = await rpc(author,"select public.note_share_context('speed-note','Guest',$1,$2,$3) result",
+      [handoff.invite_token,id,invite.space.access_version]);
+    assert.equal(share.token,handoff.invite_token);
+    assert.equal(share.content_html,undefined);
+    const write = "select public.write_room_message($1,null,'First',$2) result";
+    const operation = crypto.randomUUID();
+    const msg = await rpc(author,write,[id,operation]);
+    assert.equal(msg.id,operation);
+    assert.equal((await rpc(author,write,[id,operation])).id,operation);
+    assert.notEqual((await rpc(author,write,[id,crypto.randomUUID()])).id,operation);
+    await assert.rejects(rpc(fresh,write,[id,operation]));
+    assert.equal((await snapshot(author)).entries.length,3);
+    const edit = "select public.write_room_message(null,$1,'Edited') result";
+    await assert.rejects(rpc(fresh,edit,[msg.id]),/unavailable/);
+    assert.equal((await rpc(author,edit,[msg.id])).text,'Edited');
+    await assert.rejects(rpc(author,edit,[invite.entries[0].id]),/unavailable/);
+    await rpc(author,'select public.rotate_room_access($1) result',[id]);
+    assert.equal(await snapshot(fresh),null);
+    const countRooms = async () => (await db.query('select count(*) from public.spaces')).rows[0].count;
+    const before = await countRooms();
+    await assert.rejects(rpc(author,create));
+    assert.equal(await countRooms(),before);
+    assert.ok(Array.isArray((await rpc(preMigrationSender,'select public.load_sender(true) result')).rooms));
+    await assert.rejects(rpc(author,'select public.load_sender(false) result'),/verified/);
+  });
   console.log(`${passed} database behavior checks passed`);
 } finally { await db.end(); }

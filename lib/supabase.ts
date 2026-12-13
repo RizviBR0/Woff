@@ -32,7 +32,7 @@ export const requireAnonymousUser = cache(async () => {
   let session = await readWoffSession();
   if (!session) {
     // Direct server actions such as note creation can start from a public page.
-    const prepared = await bootstrapWoffSession(await headers(), true);
+    const prepared = await bootstrapWoffSession(await headers(), true, true);
     session = await getAuth().api.getSession({ headers: prepared.headers, query: { disableRefresh: true } });
     await commitWoffCookies(prepared.setCookies);
   }

@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createSpace, type Space } from "@/lib/actions";
 import { rememberSpaceOwnership } from "@/lib/space-recovery";
+import { measureOperation } from "@/lib/performance";
+import { warmUploadLibrary } from "@/lib/upload-library";
 import { stageUpload } from "@/lib/pending-upload";
 
 export function useCreateSpace() {
@@ -39,7 +41,10 @@ export function useCreateSpace() {
     setIsCreating(true);
 
     try {
-      const space = await createSpace();
+      // Fetch code in parallel with the action, never speculative room data.
+      void import("@/components/space-container").catch(() => undefined);
+      if (files?.length) warmUploadLibrary();
+      const space = await measureOperation("room-create", () => createSpace());
       rememberSpaceOwnership(space);
       if (files?.length) stageUpload(space.id, files);
       router.push(`/${space.slug}`);

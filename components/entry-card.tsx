@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useSyncExternalStore } from "react";
 import { displayNameForDevice } from "@/lib/display-name";
 import {
   AVATAR_COLORS,
@@ -26,6 +26,14 @@ interface EntryCardProps {
   onReplace?: (placeholderId: string, realEntry: Entry) => void;
   onNewEntry?: (entry: Entry) => void;
   canWrite?: boolean;
+}
+
+function UploadProgress({ source }: { source: NonNullable<Entry["progressSource"]> }) {
+  const value = useSyncExternalStore(source.subscribe, source.read, source.read);
+  if (!value) return null;
+  return <div className="w-24 h-1.5 overflow-hidden rounded-full bg-muted">
+    <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${value}%` }} />
+  </div>;
 }
 
 export const EntryCard = memo(function EntryCard({
@@ -76,16 +84,7 @@ export const EntryCard = memo(function EntryCard({
             {entry.uploadMessage}
           </span>
         )}
-        {isUploading &&
-          typeof entry.uploadProgress === "number" &&
-          entry.uploadProgress > 0 && (
-            <div className="w-24 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
-                style={{ width: `${entry.uploadProgress}%` }}
-              />
-            </div>
-          )}
+        {isUploading && entry.progressSource && <UploadProgress source={entry.progressSource} />}
       </div>
     </div>
   ) : null;

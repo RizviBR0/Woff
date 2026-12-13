@@ -11,7 +11,9 @@ export function useVerifiedSender() {
 
   useEffect(() => {
     let currentRequest: AbortController | undefined;
+    let scheduled = 0;
     const checkSession = () => {
+      scheduled = 0;
       if (document.visibilityState !== "visible") return;
       currentRequest?.abort();
       const request = new AbortController();
@@ -26,15 +28,20 @@ export function useVerifiedSender() {
       });
     };
 
-    checkSession();
-    window.addEventListener("focus", checkSession);
-    window.addEventListener("pageshow", checkSession);
-    document.addEventListener("visibilitychange", checkSession);
+    // Focus, pageshow and visibility can all fire for one return to the tab.
+    const scheduleCheck = () => {
+      if (!scheduled) scheduled = window.requestAnimationFrame(checkSession);
+    };
+    scheduleCheck();
+    window.addEventListener("focus", scheduleCheck);
+    window.addEventListener("pageshow", scheduleCheck);
+    document.addEventListener("visibilitychange", scheduleCheck);
     return () => {
+      cancelAnimationFrame(scheduled);
       currentRequest?.abort();
-      window.removeEventListener("focus", checkSession);
-      window.removeEventListener("pageshow", checkSession);
-      document.removeEventListener("visibilitychange", checkSession);
+      window.removeEventListener("focus", scheduleCheck);
+      window.removeEventListener("pageshow", scheduleCheck);
+      document.removeEventListener("visibilitychange", scheduleCheck);
     };
   }, [pathname]);
 

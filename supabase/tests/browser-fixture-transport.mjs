@@ -115,7 +115,7 @@ export async function asFixtureUser(pool, claims, fn, options = {}) {
   } catch (error) { await client.query('rollback'); throw error; }
   finally { client.release(); }
 }
-const rpcNames = new Set(['consume_rate_limit','create_space','create_room_from_template','create_note_entry','save_note_snapshot','set_note_privacy','open_note','open_space','join_note','join_space','join_room_invitation','create_room_invitation','rotate_room_access','rotate_room_recovery_key','set_room_pairing','set_room_access','rotate_room_code','update_room_identity','recover_space_ownership','record_room_event','ensure_sender_account','get_sender_account','get_sender_dashboard','save_sender_template','update_room_settings','claim_legacy_space','get_room_upload_usage','cancel_upload_reservations']);
+const rpcNames = new Set(['reserve_upload_batch','create_file_entry','member_snapshot','open_invited_note','note_share_context','open_invited_room','create_handoff','load_sender','write_room_message','consume_rate_limit','create_space','create_room_from_template','create_note_entry','save_note_snapshot','set_note_privacy','open_note','open_space','join_note','join_space','join_room_invitation','create_room_invitation','rotate_room_access','rotate_room_recovery_key','set_room_pairing','set_room_access','rotate_room_code','update_room_identity','recover_space_ownership','record_room_event','ensure_sender_account','get_sender_account','get_sender_dashboard','save_sender_template','update_room_settings','claim_legacy_space','get_room_upload_usage','cancel_upload_reservations']);
 const billingRpcNames = new Set(['reserve_sender_checkout','release_sender_checkout','record_sender_checkout','process_billing_event']);
 const serviceRpcNames = new Set(['record_sender_checkout','process_billing_event']);
 const tables = new Set(['spaces','entries','notes','assets','space_members']);
@@ -223,7 +223,7 @@ export async function startFixtureTransport(options = {}) {
         const keys = Object.keys(input);
         const args = keys.map((key,index) => `${quote(key)} => $${index+1}::${types[metadata.proargnames.indexOf(key)]}`).join(',');
         stats.rpc++;
-        const result = await asFixtureUser(pool, claims, async client => (await client.query(`select to_jsonb(public.${quote(name)}(${args})) result`, keys.map(key => input[key]))).rows[0]?.result, options);
+        const result = await asFixtureUser(pool, claims, async client => (await client.query(`select to_jsonb(public.${quote(name)}(${args})) result`, keys.map(key => Array.isArray(input[key]) && types[metadata.proargnames.indexOf(key)] === "jsonb" ? JSON.stringify(input[key]) : input[key]))).rows[0]?.result, options);
         return reply(response, 200, result);
       }
       const table = url.pathname.match(/^\/rest\/v1\/([a-z_]+)$/)?.[1];

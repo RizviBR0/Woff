@@ -211,12 +211,15 @@ export function GlobalVideoViewer({
   // Hydrate missing posters/durations for multi-video filmstrip tiles from the
   // shared lazy cache (or queue background capture for legacy uploads).
   useEffect(() => {
-    if (!isOpen || videos.length <= 1) return;
+    if (!isOpen || !hasLoadedFrame || videos.length <= 1) return;
     const controller = new AbortController();
     const initial: Record<string, ExtractedVideoInfo> = {};
     const missingUrls: string[] = [];
 
-    for (const vid of videos) {
+    // The playing video supplies its own frame. Avoid competing with startup
+    // or requesting the body of every video in a large gallery.
+    for (const vid of [videos[safeIndex - 1], videos[safeIndex + 1]]) {
+      if (!vid) continue;
       if (isSafePosterDataUrl(vid.poster) || !vid.url) continue;
       const cached = getCachedLazyVideoInfo(vid.url);
       if (cached) {
@@ -239,7 +242,7 @@ export function GlobalVideoViewer({
     }
 
     return () => controller.abort();
-  }, [isOpen, videos]);
+  }, [isOpen, videos, safeIndex, hasLoadedFrame]);
 
   useEffect(() => {
     setMounted(true);

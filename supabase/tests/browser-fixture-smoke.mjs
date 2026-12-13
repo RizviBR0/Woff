@@ -32,7 +32,7 @@ async function context() {
     pages.push(page);
     page.on('pageerror',error => errors.push(error.message));
     page.on('console',message => {
-      if (/hydration|hydrated|react error #418|server.rendered HTML|did not match|text content does not match/i.test(message.text())) hydrationErrors.push(message.text());
+      if (/hydration|hydrated|react error #418|server.rendered HTML|did not match|text content does not match/i.test(message.text())) hydrationErrors.push((new URL(page.url()).pathname.startsWith('/s/') ? 'Invitation' : 'Direct') + ' ' + message.text());
     });
   });
   return value;
@@ -72,6 +72,109 @@ async function putSession(target,row) {
 }
 
 try {
+  await check('standard room creation and local photo handoff survive delayed delivery', async () => {
+    const sender = await context();
+    const page = await sender.newPage();
+    const hold = Promise.withResolvers();
+    try {
+      await page.goto(base);
+      await page.getByRole('button',{ name: 'Start sharing', exact: true }).filter({visible:true}).first().click();
+      await roomReady(page);
+      const space = await queryRow('select id,creator_device_id from public.spaces where slug=$1',
+        [new URL(page.url()).pathname.slice(1)]);
+      // Synthetic PNG and a single TUS creation response. Exercise the real
+      // reservation/publication functions without contacting hosted Storage.
+      const png = Buffer.from(await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 96;
+        canvas.getContext('2d').fillRect(0,0,160,96);
+        return canvas.toDataURL().split(',')[1];
+      }), 'base64');
+      let requests = 0;
+      await page.route(FIXTURE_API + '/storage/v1/upload/resumable', async route => {
+        const req = route.request();
+        const metadata = Object.fromEntries(req.headers()['upload-metadata'].split(',').map(field => {
+          const [key, encoded] = field.trim().split(' ');
+          return [key, Buffer.from(encoded, 'base64').toString()];
+        }));
+        assert.equal(req.method(),'POST');
+        assert.ok(metadata.objectName.startsWith(space.id + '/'));
+        assert.deepEqual(req.postDataBuffer(),png);
+        requests++;
+        await pool.query('insert into storage.objects(bucket_id,name,owner_id,metadata) values($1,$2,$3,$4)',
+          ['files', metadata.objectName, space.creator_device_id, { size: png.length, mimetype: 'image/png' }]);
+        await route.fulfill({ status: 201, headers: {
+          'access-control-allow-origin': base, 'access-control-expose-headers': 'Location, Upload-Offset, Tus-Resumable',
+          'tus-resumable': '1.0.0', 'upload-offset': String(png.length), location: req.url() + '/fixture',
+        } });
+      });
+      await page.route(base + '/api/files/**', async route => {
+        await hold.promise;
+        await route.fulfill({ status: 200, contentType: 'image/png', body: png });
+      });
+      await page.locator('input[type=file][accept*="image"]').first().setInputFiles({
+        name: 'fixture.png', mimeType: 'image/png', buffer: png,
+      });
+      const remote = page.locator('img[alt="Uploaded photo"][src^="/api/files/"]').first();
+      await remote.waitFor({ state: 'attached', timeout: 30000 });
+      assert.equal(requests,1);
+      const local = page.locator('img[src^="blob:"]');
+      await local.first().waitFor({state:'visible', timeout:5000});
+      hold.resolve();
+      await remote.evaluate(image => image.decode());
+      await local.first().waitFor({state:'detached'});
+      assert.equal(await remote.evaluate(image => image.naturalWidth),160);
+
+      await check('cached drawing matches committed pixels and survives undo, redo and PNG export', async () => {
+        // Repeated pixel reads can switch Chromium from GPU to CPU partway
+        // through the assertion, changing antialiasing of every grid dot.
+        await page.evaluate(() => {
+          const getContext = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function(type, options) {
+            return getContext.call(this, type, type === '2d' ? { ...options, willReadFrequently: true } : options);
+          };
+        });
+        await page.getByRole('button',{name:'Open drawing canvas'}).click();
+        const canvas = page.locator('canvas.touch-none').first();
+        await canvas.waitFor();
+        const pixels = () => canvas.evaluate(async el => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const rgba = el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+          const hash = await crypto.subtle.digest('SHA-256', rgba);
+          return [...new Uint8Array(hash)].join(',');
+        });
+        const empty = await pixels();
+        const box = await canvas.boundingBox();
+        const line = async fraction => {
+          const y = box.y + box.height * fraction;
+          await page.mouse.move(box.x + box.width * 0.3, y);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width * 0.7, y + 40, {steps:8});
+          const active = await pixels();
+          await page.mouse.up();
+          assert.equal(await pixels(), active);
+          return active;
+        };
+        const first = await line(0.35);
+        assert.notEqual(first,empty);
+        const second = await line(0.55);
+        assert.notEqual(second,first);
+        await page.getByTitle('Undo (Ctrl+Z)').click();
+        assert.equal(await pixels(), first);
+        await page.getByTitle('Redo (Ctrl+Y)').click();
+        assert.equal(await pixels(), second);
+        const download = page.waitForEvent('download');
+        await page.getByTitle('Download PNG to device').click();
+        const pngFile = await download;
+        assert.equal(await pngFile.failure(), null);
+        assert.match(pngFile.suggestedFilename(), /\.png$/);
+      });
+    } finally {
+      hold.resolve();
+      await sender.close();
+    }
+  });
   const ownerContext = await context();
   const ownerPage = await ownerContext.newPage();
   let room,note;
@@ -125,12 +228,25 @@ try {
       await collapse.click();
     } finally { await ownerPage.unroute(roomUrl); }
   });
+  await check('two identical sends remain separate after a room refresh', async () => {
+    const text = 'Repeated fixture message';
+    const input = ownerPage.getByRole('textbox', { name: 'Message', exact: true });
+    for (let n = 1; n <= 2; n++) {
+      await input.fill(text);
+      await input.press('Control+Enter');
+      await poll(async () => Number((await queryRow('select count(*) total from public.entries where space_id=$1 and text=$2', [room.id, text])).total) === n, 'separate sends');
+      await poll(async () => (await ownerPage.getByText(text, { exact: true }).count()) === n, 'message appears once');
+    }
+    await ownerPage.reload();
+    await roomReady(ownerPage);
+    await poll(async () => await ownerPage.getByText(text, { exact: true }).count() === 2, 'messages survive reload');
+  });
   await check('long invitation share modal stays bounded on desktop and mobile', async () => {
     const shareButton = ownerPage.getByRole('button',{name:'Share room',exact:true});
     await shareButton.first().click();
     const dialog = ownerPage.getByRole('dialog');
     await dialog.getByRole('heading',{name:'Share room',exact:true}).waitFor();
-    await dialog.getByText(/New Free rooms close after 48 hours/).waitFor();
+    await dialog.getByText(/Free rooms close after 48 hours/).waitFor();
     assert.equal(await dialog.getByRole('button',{name:'Custom',exact:true}).count(),0);
     await dialog.getByRole('button',{name:'New code',exact:true}).click();
     assert.equal(await dialog.getByRole('textbox',{name:'New code',exact:true}).count(),0);
@@ -216,8 +332,8 @@ try {
     await ownerPage.getByRole('button',{name:'Share room',exact:true}).filter({visible:true}).first().click();
     const dialog = ownerPage.getByRole('dialog',{name:'Share room'});
     await dialog.getByText('Advanced access',{exact:true}).click();
-    await dialog.getByRole('button',{name:'Revoke all recipient access',exact:true}).click();
     await dialog.getByRole('button',{name:'Revoke access',exact:true}).click();
+    await ownerPage.getByRole('dialog',{name:'Revoke access for everyone else?'}).getByRole('button',{name:'Revoke access',exact:true}).click();
     await poll(()=>ownerPage.evaluate(({slug,token})=>localStorage.getItem(`woff_invite_${slug}`)!==token,{slug:room.slug,token:firstInvite}),'invitation rotation');
     await guestPage.goto(`${base}/${room.slug}`);
     await guestPage.getByRole('heading',{name:'This sharing space is unavailable',exact:true}).waitFor();
@@ -287,7 +403,7 @@ try {
     },'Pro deadline updated');
     const {code} = await queryRow(`select lpad(n::text,4,'0') code from generate_series(1000,9999) n
       where not exists (select from woff_private.room_code_history where slug=lpad(n::text,4,'0')) limit 1`);
-    await dialog.getByRole('button',{name:'Change',exact:true}).click();
+    await dialog.getByRole('button',{name:'Change code',exact:true}).click();
     await dialog.getByRole('textbox',{name:'New code',exact:true}).fill(code);
     await dialog.getByRole('button',{name:'Save',exact:true}).click();
     await senderPage.waitForURL(`${base}/${code}`);

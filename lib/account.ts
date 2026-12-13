@@ -30,6 +30,10 @@ export async function getAccountContext() {
     if (!user || !isVerifiedSender(user))
       return { user, account: null, available: true };
     const supabase = await createServerSupabaseClient();
+    if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
+      const { data, error } = await supabase.rpc("load_sender", { p_dashboard: false });
+      return { user, account: error ? null : (data as SenderAccount), available: !error && !!data };
+    }
     const { error: ensureError } = await supabase.rpc("ensure_sender_account");
     if (ensureError) return { user, account: null, available: false };
     const { data, error } = await supabase.rpc("get_sender_account");

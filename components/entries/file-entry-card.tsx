@@ -1,5 +1,7 @@
 "use client";
 
+import { TimelineImage } from "./timeline-image";
+
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -129,6 +131,7 @@ export function FileEntryCard({ entry, spaceSlug, canWrite = true }: FileEntryCa
 
   const openInRichNote = async (file: UploadedFileItem, index: number) => {
     if (!canWrite || openingNoteIndex !== null) return;
+    if (file.size > 500_000) return toast.error("Markdown file is too large to open as a note");
     setOpeningNoteIndex(index);
     const toastId = toast.loading(`Opening "${file.name}" in Rich Note…`);
     try {
@@ -318,11 +321,11 @@ export function FileEntryCard({ entry, spaceSlug, canWrite = true }: FileEntryCa
                     imageItems.length === 1 ? "max-h-[340px]" : "aspect-square"
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <TimelineImage
+                    width={img.width}
+                    height={img.height}
                     src={img.url}
                     alt={img.name}
-                    loading="lazy"
                     className={`h-full w-full object-cover transition-transform duration-300 group-hover/img:scale-105 ${
                       imageItems.length === 1 ? "max-h-[340px]" : ""
                     }`}

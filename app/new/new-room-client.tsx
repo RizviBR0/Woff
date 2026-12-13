@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { measureOperation } from "@/lib/performance";
 import { createSpace } from "@/lib/actions";
 import { rememberSpaceOwnership } from "@/lib/space-recovery";
 
@@ -26,7 +27,8 @@ export function NewRoomClient({ initialError = null, template }: NewRoomClientPr
     setIsCreating(true);
     setError(null);
     try {
-      const space = await createSpace(template);
+      void import("@/components/space-container").catch(() => undefined);
+      const space = await measureOperation("room-create", () => createSpace(template));
       rememberSpaceOwnership(space);
       router.replace(`/${space.slug}`);
     } catch (err) {

@@ -1,5 +1,9 @@
 # Woff performance plan
 
+See the [13 December 2026 site performance plan](performance-plan-2026-12-13.md) for the current priorities, live Supabase and Vercel findings, test results and release criteria.
+
+[Local implementation and rollout checks](performance-release-2026-12-13.md) cover the December changes.
+
 Prepared September 30, 2026; implementation updated October 1, 2026. The room and note-editor notice has been removed. The original plan below is retained for reference; implementation status, verification, measurements, and conditional decisions are recorded in [performance-implementation.md](performance-implementation.md).
 
 The aim is to shorten real processing time and give immediate, accurate feedback while work completes. Preserve anonymous-session ownership, rate limits, expiry, upload cancellation, and note conflict detection.

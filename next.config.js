@@ -77,7 +77,20 @@ const nextConfig = {
   },
   // Configure headers for caching
   async headers() {
+    // Only loopback builds with a disposable database can opt into write tests.
+    const fixture = process.env.WOFF_PERFORMANCE_FIXTURE;
+    const isLocal = url => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
+    const fixtureHeaders = [];
+    if (fixture) {
+      const api = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (!/^[a-z0-9-]{8,64}$/.test(fixture) || !isLocal(api) ||
+          !isLocal(process.env.WOFF_AUTH_DATABASE_URL) || !isLocal(process.env.NEXT_PUBLIC_SITE_URL)) {
+        throw new Error("Performance write fixtures require loopback services.");
+      }
+      fixtureHeaders.push({ key: "X-Woff-Fixture", value: fixture + "@" + new URL(api).origin });
+    }
     const securityHeaders = [
+      ...fixtureHeaders,
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

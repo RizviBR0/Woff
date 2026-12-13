@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { SITE_URL } from "@/lib/site-url";
 import { Loader2 } from "lucide-react";
 import type { Space } from "@/lib/actions";
 import { isValidRoomSlug, normalizeRoomSlug, ROOM_SLUG_MAX_LENGTH, suggestRoomSlug } from "@/lib/room-slug";
@@ -49,7 +50,7 @@ export function RoomIdentityEditor({ space, onSave, onCancel }: {
           <button type="button" disabled={!isValidRoomSlug(suggestion)} onClick={() => { setSlug(suggestion); setError(""); }} className="shrink-0 text-xs font-medium text-orange-600 hover:underline disabled:opacity-40 disabled:no-underline dark:text-orange-400">Use room name</button>
         </div>
         <div className="flex min-w-0 items-center rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
-          <span className="shrink-0 pl-3 text-xs text-muted-foreground">woff.space/</span>
+          <span className="max-w-[45%] truncate pl-3 text-xs text-muted-foreground" title={SITE_URL}>{new URL(SITE_URL).host}/</span>
           <Input id={`${id}-slug`} value={slug} maxLength={ROOM_SLUG_MAX_LENGTH} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={event => setSlug(event.target.value.toLowerCase())} aria-describedby={`${id}-slug-help`} className="min-w-0 border-0 bg-transparent pl-1 text-base shadow-none focus-visible:ring-0 sm:text-sm" />
         </div>
         <p id={`${id}-slug-help`} className="text-[11px] leading-relaxed text-muted-foreground">3–40 characters, including an English letter. Numbers and single hyphens are allowed. You can also keep a 4-digit code.</p>

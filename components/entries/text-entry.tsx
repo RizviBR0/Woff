@@ -248,7 +248,7 @@ export function TextEntry({ entry, isMine, onUpdate, onReplace }: TextEntryProps
               if (!entry.text || isRetrying) return;
               setIsRetrying(true);
               try {
-                const res = await createEntry(entry.space_id, "text", entry.text);
+                const res = await createEntry(entry.space_id, "text", entry.text, entry.id.startsWith("temp-") ? entry.id.slice(5) : undefined);
                 if (onReplace) {
                   onReplace(entry.id, res as Entry);
                 } else {

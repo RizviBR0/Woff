@@ -13,11 +13,25 @@ export async function prepareNoteShare(
   cached?: CachedInvitation,
 ): Promise<{ path: string; token: string; room: InvitationRoom; grantsRoomAccess: boolean }> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(noteSlug)) throw new Error("Invalid note");
+  const { supabase, user } = await requireAnonymousUser();
+  if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
+    const { data, error } = await supabase.rpc("note_share_context", {
+      p_note_slug: noteSlug, p_display_name: displayNameForDevice(user.id),
+      p_cached_token: cached?.token ?? null, p_cached_room: cached?.roomId ?? null,
+      p_cached_version: cached?.accessVersion ?? null,
+    });
+    if (error?.message === "Private note") throw new Error("Make this note shared before copying a viewing link");
+    if (error) throw new Error("Unable to prepare an invitation. Please try again");
+    if (data) {
+      const { id, slug, access_version, token, secure_invites } = data;
+      return { path: noteSharePath(slug, noteSlug, token), token, room: { id, slug, access_version },
+        grantsRoomAccess: Boolean(token) || !secure_invites };
+    }
+  }
   const note = await getNote(noteSlug);
   if (!note) throw new Error("Note unavailable or room access revoked");
   if (note.is_locked) throw new Error("Make this note shared before copying a viewing link");
 
-  const { supabase, user } = await requireAnonymousUser();
   const { data: room, error } = await supabase.from("spaces")
     .select("id,slug,access_version,secure_invites,creator_device_id,delivery_mode")
     .eq("id", note.space_id).maybeSingle();

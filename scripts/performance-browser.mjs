@@ -1,11 +1,12 @@
 import { chromium } from 'playwright';
 import { createClient } from '@supabase/supabase-js';
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdtempSync, unlinkSync, rmdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, unlinkSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.loadEnvFile('.env.local');
+import { verifiedFixture } from './performance-fixture.mjs';
+const base = await verifiedFixture();
 const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const mobile = process.argv.includes('--mobile');
@@ -28,7 +29,6 @@ await page.addInitScript(() => {
   new PerformanceObserver(list => { for (const entry of list.getEntries()) { window.__woffPerformance.longTasks++; window.__woffPerformance.longestTaskMs = Math.max(window.__woffPerformance.longestTaskMs, Math.round(entry.duration)); } }).observe({ type: 'longtask', buffered: true });
   setInterval(() => { window.__woffPerformance.peakJsHeapBytes = Math.max(window.__woffPerformance.peakJsHeapBytes, performance.memory?.usedJSHeapSize || 0); }, 250);
 });
-const base = process.env.PERFORMANCE_URL || 'http://localhost:3001';
 const metrics = [];
 const rooms = [];
 const tempDirectory = mkdtempSync(join(tmpdir(), 'woff-performance-'));
@@ -40,13 +40,24 @@ page.on('request', () => requests++);
 page.on('request', request => { if (request.url().includes('/upload/resumable') && ['POST', 'PATCH'].includes(request.method())) storageTransfers++; });
 page.on('pageerror', () => errors++);
 const timed = async (operation, action) => {
+  await page.evaluate(() => {
+    for (const entry of performance.getEntriesByType('measure')) {
+      if (entry.name.startsWith('woff:')) performance.clearMeasures(entry.name);
+    }
+  });
   const start = performance.now(), count = requests;
   await action();
-  const runtime = await page.evaluate(() => window.__woffPerformance);
-  metrics.push({ operation, milliseconds: Math.round(performance.now() - start), requests: requests - count, runtime });
+  const milliseconds = Math.round(performance.now() - start);
+  const runtime = await page.evaluate(() => ({
+    ...window.__woffPerformance,
+    stages: performance.getEntriesByType('measure')
+      .filter(entry => /^woff:[a-z-]+$/.test(entry.name))
+      .map(entry => ({ name: entry.name, ms: Math.round(entry.duration) })),
+  }));
+  metrics.push({ operation, milliseconds, requests: requests - count, runtime });
   console.log(JSON.stringify(metrics.at(-1)));
 };
-const saved = () => page.getByText('Saved in this space', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+const saved = () => page.getByTitle('Saved to room. Saved outside Woff to keep indefinitely.', { exact: true }).first().waitFor({ timeout: 30000 });
 const closeMobileSidebar = async () => {
   if (!mobile) return;
   const close = page.getByRole('button', { name: 'Close sidebar', exact: true });
@@ -87,8 +98,7 @@ try {
     await saved();
   });
   await rival.locator('.tiptap').fill('Conflicting fixture');
-  await rival.getByText('Save failed', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
-  await rival.getByText('This note changed elsewhere. Reload before saving again.', { exact: true }).waitFor();
+  await rival.getByRole('dialog', { name: 'Note Changed Elsewhere' }).waitFor({ timeout: 30000 });
   assert.equal(await rival.evaluate(key => Boolean(localStorage.getItem(key)), `woff-note-draft:${slug}`), true);
   await rival.close();
   await context.setOffline(true);
@@ -145,7 +155,7 @@ try {
     await route.abort().catch(() => undefined);
   });
   await page.locator('input[type=file]:not([accept])').setInputFiles({ name: 'cancelled-fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('cancel fixture') });
-  await uploadStarted;
+  await Promise.race([uploadStarted, page.waitForTimeout(30000).then(() => { throw new Error('No upload request'); })]);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   resumeCancelled();
   await page.getByText('Upload cancelled', { exact: true }).waitFor();
@@ -242,7 +252,8 @@ try {
   metrics.push({ operation: 'expired-room-feedback-and-retry-check', passed: true });
   assert.equal(errors, 0);
   const runtime = await page.evaluate(() => window.__woffPerformance);
-  writeFileSync(`docs/performance-results${mobile ? '-mobile' : ''}${throttled ? '-throttled' : ''}.json`, JSON.stringify({ samples: 1, environment: `local production / Edge / ${mobile ? 'emulated mobile' : 'desktop'} / ${throttled ? '1 Mbps, 150ms latency, 4x CPU' : 'normal network'}`, metrics, runtime }, null, 2));
+  mkdirSync('internal', { recursive: true });
+  writeFileSync(`internal/performance-results-${Date.now()}${mobile ? '-mobile' : ''}${throttled ? '-throttled' : ''}.json`, JSON.stringify({ samples: 1, environment: `local production / Edge / ${mobile ? 'emulated mobile' : 'desktop'} / ${throttled ? '1 Mbps, 150ms latency, 4x CPU' : 'normal network'}`, metrics, runtime }, null, 2));
   console.log(JSON.stringify(metrics));
 } finally {
   for (const id of rooms) {

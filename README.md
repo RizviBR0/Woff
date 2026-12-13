@@ -4,7 +4,7 @@
 
 **Instant sharing for files, notes, images, and code — no sign-up required.**
 
-[![Live](https://img.shields.io/badge/Live-woff.space-ff5a00?style=for-the-badge&logo=vercel&logoColor=white)](https://woff.space)
+[![Live](https://img.shields.io/badge/Live-woff--three.vercel.app-ff5a00?style=for-the-badge&logo=vercel&logoColor=white)](https://woff-three.vercel.app)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
 [![Supabase](https://img.shields.io/badge/Supabase-Database-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -27,7 +27,7 @@
 
 The Free release uses the existing production Supabase and Vercel projects. Email sign-in was enabled after real confirmation delivery, account conversion and browser-room transfer checks on October 4. The October 7 update includes refreshed sign-in/sign-up screens, a complete checkout interface, and simpler room access controls; its current verification and deployment status is recorded in [launch readiness](docs/launch-readiness.md). Follow [release steps](docs/release-steps.md), [Pro checkout setup](docs/pro-checkout-setup.md), and [local database verification](supabase/tests/README.md) for setup details and migration-history mapping. The owner explicitly omitted cloud staging and a backup for this release; live payments remain closed.
 
-🔗 **Live**: [https://woff.space](https://woff.space)
+🔗 **Live**: [https://woff-three.vercel.app](https://woff-three.vercel.app)
 
 ---
 

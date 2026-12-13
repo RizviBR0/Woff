@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { TimelineImage } from "./timeline-image";
+import { loadUploadLibrary } from "@/lib/upload-library";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Edit3, Eye, ImageOff } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +12,7 @@ import {
   createUploadIntents,
   cancelUploadIntents,
 } from "@/lib/actions";
-import { authorizeUpload } from "@/lib/supabase-browser";
+import { authorizeUpload, getBrowserDataToken } from "@/lib/supabase-browser";
 import {
   isSafeLegacyMediaUrl,
   parseLegacyPhotosText,
@@ -39,28 +41,22 @@ interface MediaEntryCardProps {
 function ShimmerImage({
   src,
   alt,
+  dimensions,
   className = "",
   containerClassName = "",
   onClick,
 }: {
   src: string;
   alt: string;
+  dimensions?: UploadedFileItem;
   className?: string;
   containerClassName?: string;
   onClick?: () => void;
 }) {
-  const [loaded, setLoaded] = useState(false);
-  const [errored, setErrored] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
-
-  useEffect(() => {
-    setErrored(false);
-    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
-      setLoaded(true);
-    } else {
-      setLoaded(false);
-    }
-  }, [src]);
+  const [loadedSrc, setLoaded] = useState<string>();
+  const [failedSrc, setErrored] = useState<string>();
+  const loaded = loadedSrc === src;
+  const errored = failedSrc === src;
 
   return (
     <div
@@ -78,17 +74,14 @@ function ShimmerImage({
           <span>Image unavailable</span>
         </div>
       ) : (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
-          ref={imgRef}
+        <TimelineImage
+          width={dimensions?.width}
+          height={dimensions?.height}
           src={src}
           alt={alt}
-          onLoad={() => setLoaded(true)}
-          onError={() => {
-            setLoaded(false);
-            setErrored(true);
-          }}
-          className={`${className} transition-all duration-300 ${
+          onLoad={() => setLoaded(src)}
+          onError={() => setErrored(src)}
+          className={`${className} transition-opacity duration-150 ${
             loaded ? "opacity-100 blur-0 scale-100" : "opacity-0 blur-sm scale-[0.98]"
           }`}
         />
@@ -168,10 +161,16 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       throw new Error("Upload service is not configured");
     }
 
-    const bitmap =
-      typeof createImageBitmap === "function"
-        ? await createImageBitmap(file).catch(() => null)
-        : null;
+    const dimensions = typeof createImageBitmap === "function"
+      ? createImageBitmap(file).then(bitmap => {
+          const size = { width: bitmap.width, height: bitmap.height };
+          bitmap.close();
+          return size;
+        }).catch(() => ({}))
+      : Promise.resolve({});
+    void getBrowserDataToken().catch(() => undefined);
+    const library = loadUploadLibrary();
+    void library.catch(() => undefined);
     let reservedPath: string | null = null;
 
     try {
@@ -185,7 +184,6 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       }
       reservedPath = intent.path;
 
-
       const parsedUrl = new URL(projectUrl);
       const projectId = parsedUrl.hostname.endsWith(".supabase.co")
         ? parsedUrl.hostname.split(".")[0]
@@ -193,7 +191,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       const storageOrigin = projectId
         ? `https://${projectId}.storage.supabase.co`
         : parsedUrl.origin;
-      const { Upload } = await import("tus-js-client");
+      const { Upload } = await library;
 
       await new Promise<void>((resolve, reject) => {
         const upload = new Upload(file, {
@@ -224,8 +222,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
             name: file.name,
             type: file.type,
             size: file.size,
-            width: bitmap?.width,
-            height: bitmap?.height,
+            ...(await dimensions),
           },
         ],
         "drawing",
@@ -238,8 +235,6 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
         await cancelUploadIntents(entry.space_id, [reservedPath]).catch(() => undefined);
       }
       throw error;
-    } finally {
-      bitmap?.close();
     }
   };
 
@@ -250,6 +245,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       return (
         <div className="relative group/drawing overflow-hidden rounded-2xl border bg-white shadow-sm max-w-lg">
           <ShimmerImage
+            dimensions={items[0]}
             src={src}
             alt="Drawing"
             className="w-full h-auto object-contain max-h-[500px] cursor-pointer"
@@ -334,6 +330,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       return (
         <div className="relative group/photo overflow-hidden rounded-2xl border bg-card max-w-lg">
           <ShimmerImage
+            dimensions={items[0]}
             src={src}
             alt="Uploaded photo"
             className="w-full h-auto object-cover max-h-[500px] cursor-pointer"

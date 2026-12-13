@@ -182,6 +182,15 @@ export function useCanvasDrawing({
     setRedoHistory([]);
   }, []);
 
+  // Reuse one backing canvas while a stroke is live. Large displays fall back
+  // to replaying the scene so this extra bitmap stays under 24 MiB.
+  const backing = useRef<HTMLCanvasElement | null>(null);
+  const painted = useRef<{
+    active: Stroke; strokes: Stroke[]; images: CanvasImage[];
+    size: CanvasDimensions; theme: typeof theme;
+    transparentBackground: boolean; backgroundImage: typeof backgroundImage;
+  } | null>(null);
+
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -194,72 +203,96 @@ export function useCanvasDrawing({
     context.save();
     context.scale(dpr, dpr);
 
-    // 1. Sleek Figma-style background (skip when transparentBackground is active)
-    if (!transparentBackground) {
-      const isDark = theme === "dark";
-      context.fillStyle = isDark ? "#121214" : "#f8fafc";
-      context.fillRect(0, 0, width, height);
+    const active = currentStrokeRef.current;
+    const cached = painted.current;
+    const canCache = active && modeRef.current !== "select" && canvas.width * canvas.height <= 6_000_000;
+    if (canCache && backing.current && cached?.active === active &&
+        cached.strokes === strokesRef.current && cached.images === imagesRef.current &&
+        cached.size === dimensionsRef.current && cached.theme === theme &&
+        cached.transparentBackground === transparentBackground && cached.backgroundImage === backgroundImage) {
+      context.save();
+      context.resetTransform();
+      context.drawImage(backing.current, 0, 0);
+      context.restore();
+    } else {
+      painted.current = null;
+      // 1. Sleek Figma-style background (skip when transparentBackground is active)
+      if (!transparentBackground) {
+        const isDark = theme === "dark";
+        context.fillStyle = isDark ? "#121214" : "#f8fafc";
+        context.fillRect(0, 0, width, height);
 
-      // 2. Figma dot-grid pattern
-      const dotSpacing = 24;
-      context.fillStyle = isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.07)";
-      const cols = Math.ceil(width / dotSpacing);
-      const rows = Math.ceil(height / dotSpacing);
-      for (let c = 0; c <= cols; c++) {
-        for (let r = 0; r <= rows; r++) {
-          context.beginPath();
-          context.arc(c * dotSpacing, r * dotSpacing, 1, 0, Math.PI * 2);
-          context.fill();
+        // 2. Figma dot-grid pattern
+        const dotSpacing = 24;
+        context.fillStyle = isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.07)";
+        const cols = Math.ceil(width / dotSpacing);
+        const rows = Math.ceil(height / dotSpacing);
+        for (let c = 0; c <= cols; c++) {
+          for (let r = 0; r <= rows; r++) {
+            context.beginPath();
+            context.arc(c * dotSpacing, r * dotSpacing, 1, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+      }
+
+      // 3. Fixed background image (if provided via ImageMarkupEditor)
+      if (backgroundImage) {
+        context.drawImage(backgroundImage, 0, 0, width, height);
+      }
+
+      // 4. Render Canvas Images
+      for (const img of imagesRef.current) {
+        const imgW = img.widthRatio * width;
+        const imgH = imgW / img.aspectRatio;
+        const imgX = img.centerX * width - imgW / 2;
+        const imgY = img.centerY * height - imgH / 2;
+
+        context.drawImage(img.element, imgX, imgY, imgW, imgH);
+
+        // If selected in select mode: render bounding box and corner resize handles
+        if (modeRef.current === "select" && selectedIdsRef.current.has(img.id)) {
+          context.save();
+          context.strokeStyle = "#3b82f6";
+          context.lineWidth = 1.5;
+          context.strokeRect(imgX, imgY, imgW, imgH);
+
+          // 4 Corner resize handles (8x8 white square with blue border)
+          const handleSize = 8;
+          const half = handleSize / 2;
+          const corners = [
+            { x: imgX, y: imgY },
+            { x: imgX + imgW, y: imgY },
+            { x: imgX, y: imgY + imgH },
+            { x: imgX + imgW, y: imgY + imgH },
+          ];
+
+          context.fillStyle = "#ffffff";
+          for (const corner of corners) {
+            context.fillRect(corner.x - half, corner.y - half, handleSize, handleSize);
+            context.strokeRect(corner.x - half, corner.y - half, handleSize, handleSize);
+          }
+          context.restore();
+        }
+      }
+
+      paintStrokes(context, strokesRef.current, width, height, 1);
+      if (canCache) {
+        const layer = backing.current ??= document.createElement("canvas");
+        if (layer.width !== canvas.width) layer.width = canvas.width;
+        if (layer.height !== canvas.height) layer.height = canvas.height;
+        const copy = layer.getContext("2d");
+        if (copy) {
+          copy.clearRect(0, 0, layer.width, layer.height);
+          copy.drawImage(canvas, 0, 0);
+          painted.current = {
+            active, strokes: strokesRef.current, images: imagesRef.current,
+            size: dimensionsRef.current, theme, transparentBackground, backgroundImage,
+          };
         }
       }
     }
-
-    // 3. Fixed background image (if provided via ImageMarkupEditor)
-    if (backgroundImage) {
-      context.drawImage(backgroundImage, 0, 0, width, height);
-    }
-
-    // 4. Render Canvas Images
-    for (const img of imagesRef.current) {
-      const imgW = img.widthRatio * width;
-      const imgH = imgW / img.aspectRatio;
-      const imgX = img.centerX * width - imgW / 2;
-      const imgY = img.centerY * height - imgH / 2;
-
-      context.drawImage(img.element, imgX, imgY, imgW, imgH);
-
-      // If selected in select mode: render bounding box and corner resize handles
-      if (modeRef.current === "select" && selectedIdsRef.current.has(img.id)) {
-        context.save();
-        context.strokeStyle = "#3b82f6";
-        context.lineWidth = 1.5;
-        context.strokeRect(imgX, imgY, imgW, imgH);
-
-        // 4 Corner resize handles (8x8 white square with blue border)
-        const handleSize = 8;
-        const half = handleSize / 2;
-        const corners = [
-          { x: imgX, y: imgY },
-          { x: imgX + imgW, y: imgY },
-          { x: imgX, y: imgY + imgH },
-          { x: imgX + imgW, y: imgY + imgH },
-        ];
-
-        context.fillStyle = "#ffffff";
-        for (const corner of corners) {
-          context.fillRect(corner.x - half, corner.y - half, handleSize, handleSize);
-          context.strokeRect(corner.x - half, corner.y - half, handleSize, handleSize);
-        }
-        context.restore();
-      }
-    }
-
-    // 5. Render Strokes
-    const allStrokes = currentStrokeRef.current
-      ? [...strokesRef.current, currentStrokeRef.current]
-      : strokesRef.current;
-
-    paintStrokes(context, allStrokes, width, height, 1);
+    if (active) paintStrokes(context, [active], width, height, 1);
 
     // 6. Stroke selection indicators in select mode
     if (modeRef.current === "select") {

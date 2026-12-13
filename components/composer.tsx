@@ -27,7 +27,11 @@ import {
   cancelUploadIntents,
   recordRoomEvent,
 } from "@/lib/actions";
-import { authorizeUpload, supabaseBrowser } from "@/lib/supabase-browser";
+import { holdLocalPreview } from "./entries/timeline-image";
+import { measureOperation } from "@/lib/performance";
+import { collectMetadata, createProgress } from "@/lib/upload-metadata";
+import { loadUploadLibrary, warmUploadLibrary } from "@/lib/upload-library";
+import { authorizeUpload, getBrowserDataToken, supabaseBrowser } from "@/lib/supabase-browser";
 import { validateFiles } from "@/lib/validate-files";
 import { takeUpload } from "@/lib/pending-upload";
 import { formatBytes } from "@/lib/utils";
@@ -70,9 +74,11 @@ type BatchState = {
 };
 
 const CONCURRENT_UPLOADS = 3;
-let uploadLibrary: Promise<typeof import("tus-js-client")> | undefined;
-const loadUploadLibrary = () => (uploadLibrary ||= import("tus-js-client").catch((error) => { uploadLibrary = undefined; throw error; }));
-const warmUploadLibrary = () => { void loadUploadLibrary().catch(() => undefined); };
+function warmNoteEditor() {
+  if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+    void import("./note-editor").catch(() => undefined);
+  }
+}
 
 function localFileUrl(path: string) {
   return `/api/files/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -254,6 +260,7 @@ export function Composer({
     });
   }, [selectionToolbar, text]);
 
+  const heldPreviews = useRef(new Set<() => void>());
   const clearPreviews = useCallback(() => {
     previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     previewUrlsRef.current = [];
@@ -292,9 +299,12 @@ export function Composer({
   }, []);
 
   useEffect(() => {
+    const held = heldPreviews.current;
     const activeUploads = activeUploadsRef.current;
     const cancelTransfers = cancelTransfersRef.current;
     return () => {
+      held.forEach(release => release());
+      held.clear();
       batchControllerRef.current?.abort();
       activeUploads.forEach((upload) => void upload.abort(true));
       cancelTransfers.forEach((cancel) => cancel());
@@ -311,11 +321,11 @@ export function Composer({
       uploadedByIndex: number[],
       index: number,
       onProgress: () => void,
-      videoMetaPromise?: Promise<{ width?: number; height?: number; duration?: number; poster?: string }>,
+      signal: AbortSignal,
     ) => {
       const resolvedMime = resolveUploadMimeType(file.name, file.type);
-      const dimensions = videoMetaPromise ?? getImageDimensions(file);
       const tus = await loadUploadLibrary();
+      signal.throwIfAborted();
       const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const apiKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       if (!projectUrl || !apiKey) throw new Error("Upload service is not configured");
@@ -389,7 +399,6 @@ export function Composer({
         name: file.name,
         type: resolvedMime,
         size: file.size,
-        ...(await dimensions),
       };
     },
     [],
@@ -405,12 +414,14 @@ export function Composer({
       const controller = new AbortController();
       batchControllerRef.current = controller;
       warmUploadLibrary();
+      void getBrowserDataToken().catch(() => undefined);
       if (!existingId && retainedBatchRef.current) {
         const previous = retainedBatchRef.current;
         retainedBatchRef.current = null;
         onRemoveEntry(previous.id);
         await cancelUploadIntents(spaceId, previous.intents.map((intent) => intent.path)).catch(() => undefined);
       }
+      if (controller.signal.aborted) return;
       onUploadStateChange?.(true);
       const batchId = existingId || `placeholder-${crypto.randomUUID()}`;
       const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
@@ -441,6 +452,7 @@ export function Composer({
         return item;
       });
 
+      const progressSource = createProgress();
       const placeholderMeta =
         presentation === "photos"
           ? {
@@ -475,66 +487,36 @@ export function Composer({
           created_at: new Date().toISOString(),
           isLoading: true,
           uploadProgress: 0,
+          progressSource,
         });
       } else {
         onUpdateEntry(batchId, {
           isLoading: true,
           isError: false,
           uploadProgress: 0,
+          progressSource,
           meta: placeholderMeta,
         });
       }
 
-      // Extract local video posters & durations in parallel (max 2 decoders at once)
-      // so chat shows thumbnails immediately while uploading without spiking memory.
-      const videoIndices = files
-        .map((file, idx) =>
-          isVideoFile(resolveUploadMimeType(file.name, file.type), file.name) ? idx : -1,
-        )
-        .filter((idx) => idx !== -1);
-      const posterBudget = computePosterBudget(videoIndices.length);
-      const videoMetaPromises = new Map<
-        number,
-        Promise<{ width?: number; height?: number; duration?: number; poster?: string }>
-      >();
-      if (videoIndices.length > 0) {
-        const resolvers = new Map<
-          number,
-          (value: { width?: number; height?: number; duration?: number; poster?: string }) => void
-        >();
-        for (const idx of videoIndices) {
-          videoMetaPromises.set(
-            idx,
-            new Promise((resolve) => {
-              resolvers.set(idx, resolve);
-            }),
-          );
+      const metadataController = new AbortController();
+      const abortMetadata = () => metadataController.abort();
+      controller.signal.addEventListener("abort", abortMetadata, { once: true });
+      const metadata: ExtractedVideoInfo[] = [];
+      const posterBudget = computePosterBudget(files.filter((_, i) =>
+        isVideoFile(placeholderItems[i].type, files[i].name)).length);
+      const finishMetadata = collectMetadata<ExtractedVideoInfo>(files.length, index => {
+        const file = files[index];
+        return isVideoFile(placeholderItems[index].type, file.name)
+          ? extractVideoMetadataAndPoster(file, { maxBase64Chars: posterBudget, signal: metadataController.signal })
+          : getImageDimensions(file);
+      }, metadataController.signal, (index, info) => {
+        metadata[index] = info;
+        if (info.poster || info.duration) {
+          const nextItems = placeholderItems.map((item, i) => ({ ...item, ...metadata[i] }));
+          onUpdateEntry(batchId, { meta: { ...placeholderMeta, items: nextItems } });
         }
-        let nextVideoPos = 0;
-        const workerCount = Math.min(2, videoIndices.length);
-        void Promise.all(
-          Array.from({ length: workerCount }, async () => {
-            while (nextVideoPos < videoIndices.length) {
-              const idx = videoIndices[nextVideoPos++];
-              if (controller.signal.aborted) {
-                resolvers.get(idx)?.({});
-                continue;
-              }
-              const info = await extractVideoMetadataAndPoster(files[idx], {
-                maxBase64Chars: posterBudget,
-                signal: controller.signal,
-              }).catch((): ExtractedVideoInfo => ({}));
-              resolvers.get(idx)?.(info);
-              if (!controller.signal.aborted && (info.poster || info.duration)) {
-                placeholderItems[idx] = { ...placeholderItems[idx], ...info };
-                onUpdateEntry(batchId, {
-                  meta: { ...placeholderMeta, items: [...placeholderItems] },
-                });
-              }
-            }
-          }),
-        );
-      }
+      });
 
       setBatch({ id: batchId, files, presentation, progress: 0, status: "uploading" });
 
@@ -545,7 +527,7 @@ export function Composer({
         if (lastProgress === progress || controller.signal.aborted) return;
         lastProgress = progress;
         setBatch((current) => (current ? { ...current, progress } : current));
-        onUpdateEntry(batchId, { uploadProgress: progress });
+        progressSource.set(progress);
       };
 
       const cached = existingId && retainedBatchRef.current?.id === existingId ? retainedBatchRef.current : null;
@@ -562,14 +544,14 @@ export function Composer({
             retainedIntents = undefined;
           }
         }
-        const intents = retainedIntents ?? await createUploadIntents(
+        const intents = retainedIntents ?? await measureOperation("upload-reserve", () => createUploadIntents(
           spaceId,
           files.map((file) => ({
             name: file.name,
             size: file.size,
             type: resolveUploadMimeType(file.name, file.type),
           })),
-        );
+        ));
         if (controller.signal.aborted) {
           await cancelUploadIntents(spaceId, intents.map((intent) => intent.path)).catch(() => undefined);
           return;
@@ -578,7 +560,7 @@ export function Composer({
         uploaded.forEach((item, index) => { if (item) uploadedByIndex[index] = files[index].size; });
         reportProgress();
 
-        const workerResults = await Promise.allSettled(
+        const workerResults = await measureOperation("upload-transfer", () => Promise.allSettled(
           Array.from({ length: Math.min(CONCURRENT_UPLOADS, files.length) }, async () => {
             while (!controller.signal.aborted) {
               const index = nextIndex++;
@@ -590,11 +572,11 @@ export function Composer({
                 uploadedByIndex,
                 index,
                 reportProgress,
-                videoMetaPromises.get(index),
+                controller.signal,
               );
             }
           }),
-        );
+        ));
         if (controller.signal.aborted) {
           await cancelUploadIntents(spaceId, intents.map((intent) => intent.path)).catch(() => undefined);
           return;
@@ -606,11 +588,28 @@ export function Composer({
           throw failedWorker.reason;
         }
 
+        await measureOperation("upload-metadata", () => finishMetadata());
+        abortMetadata();
+        if (controller.signal.aborted) return;
+        const items = uploaded.map((file, i) => ({ ...file, ...metadata[i] }));
         // One database commit after every object succeeds. Remote participants
         // never see a partially completed batch.
         publishingRef.current = true;
-        const entry = await createUploadedEntry(spaceId, uploaded, presentation).finally(() => { publishingRef.current = false; });
-        onUpdateEntry(batchId, { uploadProgress: 100 });
+        const entry = await measureOperation("upload-publish", () => createUploadedEntry(spaceId, items, presentation)).finally(() => { publishingRef.current = false; });
+        if (!controller.signal.aborted) {
+          const localUrls = previewUrlsRef.current;
+          let previewIndex = 0;
+          for (const item of items) {
+            if (!isImageFile(item.type, item.name)) continue;
+            const url = localUrls[previewIndex++];
+            if (!url) continue;
+            const held = heldPreviews.current;
+            const release = holdLocalPreview(item.url, url, () => held.delete(release));
+            held.add(release);
+          }
+          previewUrlsRef.current = localUrls.slice(previewIndex);
+        }
+        progressSource.set(100);
         onReplaceEntry(batchId, entry as Entry);
         retainedBatchRef.current = null;
         setBatch(null);
@@ -637,6 +636,8 @@ export function Composer({
         onUploadStateChange?.(false);
         toast.error(message);
       } finally {
+        abortMetadata();
+        controller.signal.removeEventListener("abort", abortMetadata);
         if (batchControllerRef.current === controller) batchControllerRef.current = null;
       }
     },
@@ -691,7 +692,8 @@ export function Composer({
       textareaRef.current.style.height = "auto";
     }
 
-    const tempId = `temp-${crypto.randomUUID()}`;
+    const operationId = crypto.randomUUID();
+    const tempId = `temp-${operationId}`;
     const optimisticEntry: Entry = {
       id: tempId,
       space_id: spaceId,
@@ -707,7 +709,7 @@ export function Composer({
     onNewEntry(optimisticEntry);
 
     try {
-      const entry = await createEntry(spaceId, "text", message);
+      const entry = await measureOperation("message-send", () => createEntry(spaceId, "text", message, operationId));
       onReplaceEntry(tempId, entry as Entry);
     } catch (error) {
       onUpdateEntry(tempId, { isError: true, isLoading: false });
@@ -724,7 +726,7 @@ export function Composer({
     setNoteCreationStage("creating");
     void import("./note-editor").catch(() => undefined);
     try {
-      const result = await createNoteEntry(spaceId);
+      const result = await measureOperation("note-create", () => createNoteEntry(spaceId));
       const noteHref = spaceSlug
         ? `/${spaceSlug}/${result.noteSlug}`
         : `/n/${result.noteSlug}`;
@@ -744,7 +746,6 @@ export function Composer({
         created_at: new Date().toISOString(),
       });
       setNoteCreationStage("opening");
-      router.prefetch(noteHref);
       router.push(noteHref);
     } catch (error) {
       setNoteCreationStage(null);
@@ -1197,6 +1198,8 @@ export function Composer({
             </button>
             <button
               type="button"
+              onPointerEnter={warmNoteEditor}
+              onFocus={warmNoteEditor}
               onClick={() => void createNote()}
               disabled={Boolean(noteCreationStage) || isPosting}
               className={toolButtonClass}

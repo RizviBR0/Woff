@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { connectionRefresh } from '../lib/connection-refresh.ts';
+import { collectMetadata, createProgress } from '../lib/upload-metadata.ts';
+import { readNoteImage as boundedImage } from '../lib/portable-note.ts';
+import { fixtureConfig } from './performance-fixture.mjs';
 import JSZip from 'jszip';
 import { addArchiveFiles, addArchiveText, generateArchive, sanitizeArchivePath } from '../lib/archive.ts';
 import { downloadFileFromUrl } from '../lib/download.ts';
@@ -119,4 +123,90 @@ test('JWT helper decodes unpadded Base64URL payloads and validates expiry', () =
   assert.equal(hasActiveSessionToken(activeToken), 'u1');
   assert.equal(hasActiveSessionToken(expiredToken), null);
   assert.equal(parseJwtPayload('not-a-jwt'), null);
+});
+
+test('subscription and replication readiness share one catch-up in either order', async () => {
+  for (const first of ['subscribed', 'replicationReady']) {
+    let calls = 0;
+    const channel = connectionRefresh(() => calls++, 0);
+    channel[first]();
+    channel[first === 'subscribed' ? 'replicationReady' : 'subscribed']();
+    await new Promise(resolve => setTimeout(resolve, 8));
+    assert.equal(calls, 1);
+    channel.reset();
+    channel.subscribed();
+    channel.reset();
+    await new Promise(resolve => setTimeout(resolve, 8));
+    assert.equal(calls, 1);
+  }
+});
+
+test('late replication after a fallback still reconciles missing writes', async () => {
+  let calls = 0;
+  const channel = connectionRefresh(() => calls++, 0);
+  channel.subscribed();
+  channel.subscribed();
+  await new Promise(resolve => setTimeout(resolve, 8));
+  assert.equal(calls, 1);
+  channel.replicationReady();
+  assert.equal(calls, 2);
+});
+
+test('optional metadata is bounded and late decoder results cannot alter published items', async () => {
+  const gate = Promise.withResolvers();
+  const started = [], received = [];
+  const close = collectMetadata(5, async index => {
+    started.push(index);
+    if (index === 0) throw new Error('unsupported');
+    if (index === 1) return 'poster';
+    return gate.promise;
+  }, new AbortController().signal, (i, value) => received.push([i, value]));
+  assert.deepEqual(started, [0, 1]);
+  await close(1);
+  gate.resolve('too late');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, [0, 1, 2, 3]);
+  assert.deepEqual(received, [[1, 'poster']]);
+});
+
+test('cancelling a transfer suppresses pending metadata and further decodes', async () => {
+  const controller = new AbortController();
+  const started = [], received = [];
+  const close = collectMetadata(8, async index => started.push(index), controller.signal, i => received.push(i));
+  controller.abort();
+  await close();
+  assert.deepEqual(started, [0, 1]);
+  assert.deepEqual(received, []);
+});
+
+test('only changed progress reaches mounted upload subscribers', () => {
+  const source = createProgress(), seen = [];
+  const detach = source.subscribe(() => seen.push(source.read()));
+  for (const value of [0, 1, 1, 5, 5, 100]) source.set(value);
+  detach();
+  source.set(0);
+  assert.deepEqual(seen, [1, 5, 100]);
+});
+
+test('simultaneous portable images cannot exceed one shared budget', async () => {
+  let remaining = 5;
+  const reserve = bytes => {
+    if (bytes > remaining) throw new Error('shared limit');
+    remaining -= bytes;
+  };
+  const jobs = [0, 1].map(() => boundedImage(new Response(new Uint8Array(3),
+    { headers: { 'content-type': 'image/png' } }), remaining, reserve));
+  const results = await Promise.allSettled(jobs);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.match(results.find(result => result.status === 'rejected').reason.message, /shared limit/);
+  assert.equal(remaining, 2);
+});
+
+test('write fixtures require explicit local app, local database API and a fixture name', () => {
+  const env = { PERFORMANCE_URL: 'http://localhost:3003/', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321', WOFF_PERFORMANCE_FIXTURE: 'test-123456', SUPABASE_SERVICE_ROLE_KEY: 'test' };
+  assert.equal(fixtureConfig(env).expected, 'test-123456@http://127.0.0.1:54321');
+  for (const key of Object.keys(env)) assert.throws(() => fixtureConfig({ ...env, [key]: '' }));
+  for (const key of ['PERFORMANCE_URL', 'NEXT_PUBLIC_SUPABASE_URL']) {
+    assert.throws(() => fixtureConfig({ ...env, [key]: 'https://localhost.example.org' }));
+  }
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { connectionRefresh } from "@/lib/connection-refresh";
+import { measureOperation } from "@/lib/performance";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -60,7 +62,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
-import TurndownService from "turndown";
 import { marked } from "marked";
 import type { Note, Space } from "@/lib/actions";
 import { prepareNoteShare } from "@/lib/note-sharing-actions";
@@ -295,72 +296,8 @@ function formatTimeAgo(timestamp: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-// Robust Turndown configuration with fidelity rules
-const turndownService = new TurndownService({
-  headingStyle: "atx",
-  codeBlockStyle: "fenced",
-  bulletListMarker: "-",
-  emDelimiter: "_",
-});
-
-turndownService.addRule("taskListItem", {
-  filter: (node) =>
-    node.nodeName === "LI" &&
-    (node.getAttribute("data-type") === "taskItem" ||
-      node.classList.contains("task-list-item")),
-  replacement: (content, node) => {
-    const isChecked =
-      (node as HTMLElement).getAttribute("data-checked") === "true" ||
-      node.querySelector('input[type="checkbox"]:checked') !== null;
-    return `${isChecked ? "- [x]" : "- [ ]"} ${content.trim()}\n`;
-  },
-});
-
-turndownService.addRule("strikethrough", {
-  filter: (node) =>
-    node.nodeName === "S" ||
-    node.nodeName === "DEL" ||
-    node.nodeName === "STRIKE",
-  replacement: (content) => `~~${content}~~`,
-});
-
-turndownService.addRule("underline", {
-  filter: (node) => node.nodeName === "U" || node.nodeName === "INS",
-  replacement: (content) => `<u>${content}</u>`,
-});
-
-function escapeHtmlAttr(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-turndownService.addRule("extendedImage", {
-  filter: "img",
-  replacement: (_content, node) => {
-    const element = node as HTMLImageElement;
-    const alt = element.getAttribute("alt") || "";
-    const src = (element.getAttribute("src") || "").trim();
-    if (!src) return "";
-    const rawWidth = (element.getAttribute("width") || "").trim();
-    const safeWidth = /^\d{1,5}$/.test(rawWidth) ? rawWidth : null;
-    const rawAlign = (element.getAttribute("data-align") || "").trim().toLowerCase();
-    const safeAlign: ImageAlignment | null =
-      rawAlign === "center" || rawAlign === "right" || rawAlign === "left"
-        ? rawAlign
-        : null;
-
-    if (!safeWidth && (!safeAlign || safeAlign === "left")) {
-      const escapedAlt = alt.replace(/([[\]])/g, "\\$1");
-      return `![${escapedAlt}](${src})`;
-    }
-    const alignAttr = safeAlign ? ` data-align="${safeAlign}"` : "";
-    const widthAttr = safeWidth ? ` width="${safeWidth}"` : "";
-    return `<img src="${escapeHtmlAttr(src)}" alt="${escapeHtmlAttr(alt)}"${widthAttr}${alignAttr} />`;
-  },
-});
+const loadMarkdown = () => import("@/lib/note-markdown");
+const warmMarkdown = () => { void loadMarkdown().catch(() => undefined); };
 
 export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProps) {
   const router = useRouter();
@@ -492,6 +429,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
           if (refreshAgain) { refreshAgain = false; refreshRoomIdentity(); }
         });
     };
+    const catchUp = connectionRefresh(refreshRoomIdentity);
     const channel = supabaseBrowser.channel(`note-room:${roomId}:${noteSlug}`)
       .on("postgres_changes", {
         event: "UPDATE", schema: "public", table: "spaces", filter: `id=eq.${roomId}`,
@@ -500,9 +438,12 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
           room.access_version !== roomIdentityRef.current.accessVersion) refreshRoomIdentity();
       })
       .on("system", { event: "*" }, (payload) => {
-        if (payload.extension === "postgres_changes" && payload.status === "ok") refreshRoomIdentity();
+        if (payload.extension === "postgres_changes" && payload.status === "ok") catchUp.replicationReady();
       })
-      .subscribe((status) => { if (status === "SUBSCRIBED") refreshRoomIdentity(); });
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") catchUp.subscribed();
+        else catchUp.reset();
+      });
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") refreshRoomIdentity();
     };
@@ -511,6 +452,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       disposed = true;
+      catchUp.reset();
       window.removeEventListener("focus", refreshWhenVisible);
       window.removeEventListener("online", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
@@ -584,13 +526,16 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
   const rawLines = useMemo(() => (rawContent || " ").split("\n"), [rawContent]);
 
   // Non-destructive mode switcher
-  const handleSwitchMode = useCallback((targetMode: "rich" | "raw") => {
+  const handleSwitchMode = useCallback(async (targetMode: "rich" | "raw") => {
     if (targetMode === modeRef.current) return;
 
     if (targetMode === "raw") {
-      const currentHtml = editor?.getHTML() || "";
+      const markdown = await loadMarkdown().catch(() => null);
+      if (!markdown) { toast.error("Unable to load Markdown tools. Try again."); return; }
+      if (!editor || editor.isDestroyed || modeRef.current !== "rich") return;
+      const currentHtml = editor.getHTML();
       try {
-        const md = turndownService.turndown(currentHtml);
+        const md = markdown.turndownService.turndown(currentHtml);
         rawBaselineRef.current = md;
         rawContentRef.current = md;
         setRawContent(md);
@@ -631,6 +576,23 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
     scheduleSave();
   };
 
+  // ProseMirror documents are immutable. Selection changes and title edits
+  // can reuse the same conversion between the draft timer and autosave.
+  const serialized = useRef<{ key: object | string; html: string; json: Record<string, unknown> } | null>(null);
+  const serializeContent = useCallback((source: NonNullable<typeof editor>) => {
+    const raw = modeRef.current === "raw";
+    const key = raw ? rawContentRef.current : source.state.doc;
+    if (serialized.current?.key !== key) {
+      serialized.current = {
+        key,
+        html: raw ? marked.parse(rawContentRef.current) as string : source.getHTML(),
+        json: raw ? {} : source.getJSON(),
+      };
+    }
+    const { html, json } = serialized.current;
+    return { html, json };
+  }, []);
+
   const serializeDraft = useCallback(
     (source = editor) => {
       if (!source || !canEdit || !dirtyRef.current) return;
@@ -641,13 +603,12 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
         characters: text.length,
       });
       try {
+        const { html, json } = serializeContent(source);
         localStorage.setItem(
           draftKey,
           JSON.stringify({
-            html: isRaw
-              ? (marked.parse(rawContentRef.current) as string)
-              : source.getHTML(),
-            json: isRaw ? undefined : source.getJSON(),
+            html,
+            json: isRaw ? undefined : json,
             rawContent: isRaw ? rawContentRef.current : undefined,
             title: titleRef.current,
             savedAt: Date.now(),
@@ -657,7 +618,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
         // Fallback silently if storage quota exceeded
       }
     },
-    [canEdit, draftKey, editor],
+    [canEdit, draftKey, editor, serializeContent],
   );
 
   const performSave = useCallback(
@@ -675,11 +636,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
         snapshot ||
         ({
           title: titleRef.current,
-          html:
-            modeRef.current === "raw"
-              ? (marked.parse(rawContentRef.current) as string)
-              : editor.getHTML(),
-          json: modeRef.current === "raw" ? {} : editor.getJSON(),
+          ...serializeContent(editor),
         } as const);
 
       serializeDraft();
@@ -696,12 +653,12 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
           }
           setSaveState("saving");
           try {
-            const updated = await saveNoteSnapshot(noteSlug, {
+            const updated = await measureOperation("note-save", () => saveNoteSnapshot(noteSlug, {
               title: saving.title,
               content: saving.html,
               content_json: saving.json,
               version: versionRef.current,
-            });
+            }));
             if (updated.error) throw new Error(updated.error);
             versionRef.current = updated.version || versionRef.current + 1;
             if (updated.updated_at) setUpdatedAt(updated.updated_at);
@@ -737,7 +694,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
       });
       return saveQueueRef.current;
     },
-    [canEdit, draftKey, editor, noteSlug, serializeDraft],
+    [canEdit, draftKey, editor, noteSlug, serializeDraft, serializeContent],
   );
 
   const scheduleSave = useCallback(() => {
@@ -1047,11 +1004,20 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
     toast.info("Draft discarded");
   };
 
-  const handleDownloadMarkdown = () => {
-    const mdContent =
-      mode === "raw"
-        ? rawContent
-        : turndownService.turndown(editor?.getHTML() || "");
+  const markdownContent = async () => {
+    if (modeRef.current === "raw") return rawContentRef.current;
+    try {
+      const { turndownService } = await loadMarkdown();
+      return turndownService.turndown(editor?.getHTML() || "");
+    } catch {
+      toast.error("Unable to convert this note to Markdown. Try again.");
+      return null;
+    }
+  };
+
+  const handleDownloadMarkdown = async () => {
+    const mdContent = await markdownContent();
+    if (mdContent === null) return;
     downloadMarkdownNote(title, mdContent);
     toast.success("Downloaded as Markdown (.md)");
   };
@@ -1066,10 +1032,8 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
   };
 
   const handleCopyMarkdown = async () => {
-    const mdContent =
-      mode === "raw"
-        ? rawContent
-        : turndownService.turndown(editor?.getHTML() || "");
+    const mdContent = await markdownContent();
+    if (mdContent === null) return;
     const ok = await copyTextToClipboard(mdContent);
     if (ok) {
       setCopiedRaw(true);
@@ -1244,7 +1208,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
             .catch(() => ({}));
           const { error } = await supabaseBrowser.storage
             .from(intent.bucket)
-            .upload(intent.path, await file.arrayBuffer(), {
+            .upload(intent.path, file, {
               contentType: file.type,
               cacheControl: "0",
               upsert: false,
@@ -1696,7 +1660,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
 
                 {/* Note Options Dropdown */}
                 <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger asChild onPointerEnter={warmMarkdown} onFocus={warmMarkdown}>
                     <Button
                       variant="outline"
                       size="sm"

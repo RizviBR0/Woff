@@ -1,5 +1,6 @@
 "use client";
 
+import { measureOperation } from "@/lib/performance";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "next-themes";
@@ -427,7 +428,7 @@ export function DrawingCanvas({
     isSendingRef.current = true;
     setIsSending(true);
     try {
-      const blob = await exportBlob(undefined, undefined, "image/png");
+      const blob = await measureOperation("drawing-export", () => exportBlob(undefined, undefined, "image/png"));
       if (!blob) throw new Error("Unable to prepare drawing");
       await onSave(blob);
       onClose();
@@ -445,7 +446,7 @@ export function DrawingCanvas({
     setIsExporting(true);
     const toastId = toast.loading("Preparing PNG export...");
     try {
-      const blob = await exportBlob(undefined, undefined, "image/png");
+      const blob = await measureOperation("drawing-export", () => exportBlob(undefined, undefined, "image/png"));
       if (!blob) throw new Error("Could not export canvas image");
       triggerBlobDownload(blob, `canvas-${Date.now()}.png`);
       toast.success("PNG download started", { id: toastId });
