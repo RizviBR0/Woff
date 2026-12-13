@@ -17,12 +17,10 @@
 
 .trail {
   position: absolute;
-  width: 121%;
-  height: auto;
-  left: -97%;
-  top: 74%;
-  transform-origin: top right;
-  transform: rotate(-26deg);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   opacity: .92;
 }
 
@@ -158,7 +156,7 @@
 
 @media (max-width: 760px) {
   .flightPosition { width: 18%; top: 5%; right: 0; }
-  .trail { width: 145%; left: -114%; top: 70%; transform: rotate(-15deg); }
+  .trail path { stroke-width: 2.2; }
   .pencilPosition {
     left: calc(100% - min(28vw, 120px));
     width: 9px;
@@ -169,11 +167,12 @@
   .pencil { --rest-angle: 74deg; }
 }
 
-@media (max-width: 365px) {
-  .trail { width: 122%; left: -91%; }
-}
-
 @media (prefers-reduced-motion: no-preference) {
+  .trail path { animation: flow 1.6s linear infinite; }
+  @keyframes flow {
+    from { stroke-dashoffset: var(--offset, 0px); }
+    to { stroke-dashoffset: calc(var(--offset, 0px) - 9px); }
+  }
   .plane { animation: unfold 580ms var(--ease-out) backwards, float 5s 580ms ease-in-out infinite; }
   @keyframes unfold {
     from { opacity: 0; transform: translate3d(-30%, 22%, 0) rotateY(-35deg) rotateZ(16deg); }
