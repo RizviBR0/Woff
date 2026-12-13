@@ -31,7 +31,7 @@ import { holdLocalPreview } from "./entries/timeline-image";
 import { measureOperation } from "@/lib/performance";
 import { collectMetadata, createProgress } from "@/lib/upload-metadata";
 import { loadUploadLibrary, warmUploadLibrary } from "@/lib/upload-library";
-import { authorizeUpload, getBrowserDataToken, supabaseBrowser } from "@/lib/supabase-browser";
+import { authorizeUpload, getBrowserDataToken, createClientSupabaseClient } from "@/lib/supabase-browser";
 import { validateFiles } from "@/lib/validate-files";
 import { takeUpload } from "@/lib/pending-upload";
 import { formatBytes } from "@/lib/utils";
@@ -537,7 +537,7 @@ export function Composer({
       try {
         let retainedIntents = cached?.intents;
         if (retainedIntents) {
-          const { data, error } = await supabaseBrowser.from("upload_intents").select("path").in("path", retainedIntents.map((item) => item.path)).gt("expires_at", new Date(Date.now() + 60_000).toISOString());
+          const { data, error } = await createClientSupabaseClient().from("upload_intents").select("path").in("path", retainedIntents.map((item) => item.path)).gt("expires_at", new Date(Date.now() + 60_000).toISOString());
           if (error || data?.length !== retainedIntents.length) {
             await cancelUploadIntents(spaceId, retainedIntents.map((intent) => intent.path)).catch(() => undefined);
             uploaded = new Array(files.length);

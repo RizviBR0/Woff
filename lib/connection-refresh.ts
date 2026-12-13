@@ -19,3 +19,32 @@ export function connectionRefresh(refresh: () => void, fallbackMs = 180) {
     },
   };
 }
+
+// Supabase snapshots the access token when subscribe() constructs the first
+// join payload. Reconnects are handled by the SDK after the initial join.
+export function joinAfterAuth(
+  prepare: () => Promise<void>,
+  join: () => void,
+  unavailable: () => void,
+) {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let retryMs = 500;
+  const attempt = async () => {
+    try {
+      await prepare();
+    } catch {
+      if (cancelled) return;
+      unavailable();
+      timer = setTimeout(attempt, retryMs);
+      retryMs = Math.min(retryMs * 2, 30000);
+      return;
+    }
+    if (!cancelled) join();
+  };
+  void attempt();
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}

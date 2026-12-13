@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { joinAfterAuth } from "./connection-refresh";
 import { parseJwtPayload } from "./jwt";
 
 let client: SupabaseClient | undefined;
@@ -46,4 +47,19 @@ export function createClientSupabaseClient() {
   return client;
 }
 
-export const supabaseBrowser = createClientSupabaseClient();
+// Create the client on use. Warming a room bundle can happen before the
+// create action has returned the new session cookie.
+export function subscribeWithSession(
+  channel: ReturnType<SupabaseClient["channel"]>,
+  onStatus: (status: string) => void,
+) {
+  return joinAfterAuth(
+    async () => {
+      if (!await getBrowserDataToken()) throw new Error("Session unavailable");
+      // Use the existing provider so the SDK can keep refreshing short-lived tokens.
+      await createClientSupabaseClient().realtime.setAuth();
+    },
+    () => channel.subscribe(onStatus),
+    () => onStatus("CHANNEL_ERROR"),
+  );
+}

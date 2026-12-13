@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { connectionRefresh } from '../lib/connection-refresh.ts';
+import { connectionRefresh, joinAfterAuth } from '../lib/connection-refresh.ts';
 import { collectMetadata, createProgress } from '../lib/upload-metadata.ts';
 import { readNoteImage as boundedImage } from '../lib/portable-note.ts';
 import { fixtureConfig } from './performance-fixture.mjs';
@@ -208,5 +208,20 @@ test('write fixtures require explicit local app, local database API and a fixtur
   for (const key of Object.keys(env)) assert.throws(() => fixtureConfig({ ...env, [key]: '' }));
   for (const key of ['PERFORMANCE_URL', 'NEXT_PUBLIC_SUPABASE_URL']) {
     assert.throws(() => fixtureConfig({ ...env, [key]: 'https://localhost.example.org' }));
+  }
+});
+
+test('channel waits for a slow session and never subscribes after navigation', async () => {
+  for (const cancel of [false, true]) {
+    const auth = Promise.withResolvers();
+    let joins = 0;
+    const stop = joinAfterAuth(() => auth.promise, () => joins++, () => assert.fail('unexpected error'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(joins, 0);
+    if (cancel) stop();
+    auth.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(joins, cancel ? 0 : 1);
+    stop();
   }
 });

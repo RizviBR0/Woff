@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createClientSupabaseClient } from "@/lib/supabase-browser";
+import { createClientSupabaseClient, subscribeWithSession } from "@/lib/supabase-browser";
 import type { Entry } from "@/components/entry-card";
 import type { Space } from "@/lib/actions";
 import { connectionRefresh } from "@/lib/connection-refresh";
@@ -478,25 +478,26 @@ export function useSpaceRealtime({
             );
           }
         },
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setConnectionStatus("connected");
-          void channel.track({ online_at: new Date().toISOString() });
-          // Reconcile the initial join and reconnects, replaying concurrent
-          // events so a snapshot cannot overwrite newer changes.
-          readiness.subscribed();
-        } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
-          readiness.reset();
-          setConnectionStatus("disconnected");
-        } else {
-          readiness.reset();
-          setConnectionStatus("connecting");
-        }
-      });
+      );
+    const stopJoining = subscribeWithSession(channel, (status) => {
+      if (status === "SUBSCRIBED") {
+        setConnectionStatus("connected");
+        void channel.track({ online_at: new Date().toISOString() });
+        // Reconcile the initial join and reconnects, replaying concurrent
+        // events so a snapshot cannot overwrite newer changes.
+        readiness.subscribed();
+      } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+        readiness.reset();
+        setConnectionStatus("disconnected");
+      } else {
+        readiness.reset();
+        setConnectionStatus("connecting");
+      }
+    });
 
     return () => {
       disposed = true;
+      stopJoining();
       readiness.reset();
       void supabase.removeChannel(channel);
     };

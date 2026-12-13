@@ -80,7 +80,7 @@ import {
   triggerPrintNote,
   copyTextToClipboard,
 } from "@/lib/note-export";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { createClientSupabaseClient, subscribeWithSession } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -390,6 +390,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
   useEffect(() => {
     const roomId = note?.space_id;
     if (!roomId) return;
+    const supabaseBrowser = createClientSupabaseClient();
     let disposed = false;
     let refreshing = false;
     let refreshAgain = false;
@@ -439,11 +440,11 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
       })
       .on("system", { event: "*" }, (payload) => {
         if (payload.extension === "postgres_changes" && payload.status === "ok") catchUp.replicationReady();
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") catchUp.subscribed();
-        else catchUp.reset();
       });
+    const stopJoining = subscribeWithSession(channel, (status) => {
+      if (status === "SUBSCRIBED") catchUp.subscribed();
+      else catchUp.reset();
+    });
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") refreshRoomIdentity();
     };
@@ -452,6 +453,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       disposed = true;
+      stopJoining();
       catchUp.reset();
       window.removeEventListener("focus", refreshWhenVisible);
       window.removeEventListener("online", refreshWhenVisible);
@@ -1206,7 +1208,7 @@ export function NoteEditor({ noteSlug, initialNote, invitation }: NoteEditorProp
               return dimensions;
             })
             .catch(() => ({}));
-          const { error } = await supabaseBrowser.storage
+          const { error } = await createClientSupabaseClient().storage
             .from(intent.bucket)
             .upload(intent.path, file, {
               contentType: file.type,

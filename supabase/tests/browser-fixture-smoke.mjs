@@ -77,6 +77,17 @@ try {
     const page = await sender.newPage();
     const hold = Promise.withResolvers();
     try {
+      // Simulate a cold signing request. A join with the anonymous key
+      // would lose the first database events despite successful presence.
+      let unsignedJoins = 0;
+      page.on('websocket', socket => socket.on('framesent', frame => {
+        const message = JSON.parse(frame.payload.toString());
+        if (message[3] === 'phx_join' && (!message[4].access_token || message[4].access_token === FIXTURE_ANON_KEY)) unsignedJoins++;
+      }));
+      await page.route(base + '/api/auth/token', async route => {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        await route.continue();
+      });
       await page.goto(base);
       await page.getByRole('button',{ name: 'Start sharing', exact: true }).filter({visible:true}).first().click();
       await roomReady(page);
@@ -116,6 +127,8 @@ try {
       await page.locator('input[type=file][accept*="image"]').first().setInputFiles({
         name: 'fixture.png', mimeType: 'image/png', buffer: png,
       });
+      await page.waitForFunction(() => performance.getEntriesByName('woff:room-sync').length > 0);
+      assert.equal(unsignedJoins, 0);
       const remote = page.locator('img[alt="Uploaded photo"][src^="/api/files/"]').first();
       await remote.waitFor({ state: 'attached', timeout: 30000 });
       assert.equal(requests,1);

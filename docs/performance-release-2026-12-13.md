@@ -34,6 +34,21 @@ The mobile median still exceeds 2.5 seconds. These small local samples cannot es
 - Notes warm on intent and reuse serialized content across draft and save timers. Inline images use File objects directly. Known oversized Markdown imports fail before download. Portable HTML and print exports fetch two images concurrently under one 64 MiB cap.
 - Browser User Timing entries beginning with `woff:` cover room creation and synchronization, messages, note creation and saves, upload stages and drawing export. Successful private file responses expose session, asset, metadata and delivery preparation in `Server-Timing`. Delivery timing ends at response preparation, before body transfer. No new telemetry service is required.
 
+## First production check
+
+Vercel served `fe8123e` in Singapore with the new database calls enabled. The deployed build estimated 282 kB for a room and 104 kB for the common invitation route. Three fresh browser contexts per profile and version used the same live hostname and network settings as the lab check.
+
+| Live homepage | Before | First release |
+| --- | ---: | ---: |
+| Throttled mobile median LCP | 3,260 ms | 2,768 ms |
+| Throttled mobile median transfer | 551,228 bytes | 351,547 bytes |
+| Desktop median LCP | 468 ms | 1,172 ms |
+| Desktop median transfer | 596,019 bytes | 387,393 bytes |
+
+Desktop paint was variable, with 2,404, 1,172 and 404 ms on the new build. These are short lab runs and do not establish a field trend.
+
+Two independent sessions exposed a race. Presence connected before the database subscription had a user token. A write reached the database but the receiving tab missed it until reload. The follow-up change defers the browser client until use and prepares authenticated Realtime before subscribing. The fixture delays the signing response to check the first join. Live acceptance requires delivery without reloading either session.
+
 ## Database rollout
 
 1. Keep `NEXT_PUBLIC_WOFF_FAST_RPC=false` on environments where the migration is absent. Review deployed definitions against the [additive migration](../supabase/migrations/20261213134521_performance_paths.sql). Some historical migration timestamps differ from the repository. Reconcile those before applying the new file to an isolated preview.
@@ -43,7 +58,7 @@ The mobile median still exceeds 2.5 seconds. These small local samples cannot es
 
 ## Verification and remaining work
 
-Lint, TypeScript, all 117 unit tests, 86 disposable PostgreSQL checks and the production build passed. The local browser fixture passed 18 checks with the new calls enabled. It also passed 17 checks on the default path before the drawing assertion was added. The browser checks include a simulated one-request TUS upload with real reservation and publication, delayed preview delivery, exact canvas pixel comparisons using a consistent software renderer, undo/redo, PNG download, identical messages, sharing, recovery, note conflicts, expiry and dashboard flows.
+Lint, TypeScript, all 118 unit tests, 86 disposable PostgreSQL checks and the production build passed. The local browser fixture passed 18 checks with the new calls enabled. It also passed 17 checks on the default path before the drawing assertion was added. The browser checks include a simulated one-request TUS upload with real reservation and publication, delayed preview delivery, exact canvas pixel comparisons using a consistent software renderer, undo/redo, PNG download, identical messages, sharing, recovery, note conflicts, expiry and dashboard flows.
 
 - Run `npm run build`, then `npm run start`. In another terminal run `npm run test:home`. This read-only check defaults to loopback port 3000 and installed Microsoft Edge. Set `PERFORMANCE_RUNS` for repetitions and `PERFORMANCE_URL` for another loopback origin.
 - Follow the [database and browser fixture instructions](../supabase/tests/README.md) for disposable tests. Set the fast RPC flag in the launcher terminal before starting it to exercise the new schema. The fixture uses local PostgreSQL and a limited transport. Real Storage, signed links, network interruptions, Postgres event delivery, hosted authentication and payment providers need separate integration tests.
