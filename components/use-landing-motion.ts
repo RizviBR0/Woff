@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import Lenis from "lenis";
+import { createPlaneWind } from "./plane-wind";
 
 // Ease between two points in the scroll, in either direction.
 function phase(value: number, start: number, end: number) {
@@ -12,21 +13,24 @@ function phase(value: number, start: number, end: number) {
 function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
   const flightOrigin = plane.parentElement;
   const pencilOrigin = pencil.parentElement;
-  const trail = plane.querySelector("canvas");
+  const trail = plane.querySelector("svg");
+  const intro = flightOrigin?.parentElement;
+  const notebook = document.getElementById("join-room-section");
   const guide = document.getElementById("how-it-works");
   const title = document.getElementById("how-title");
   const sample = document.getElementById("sample-transfer");
   const preview = document.getElementById("sample-preview");
   const steps = document.getElementById("transfer-steps");
-  if (!flightOrigin || !pencilOrigin || !trail || !guide || !title || !sample || !preview || !steps) return;
+  if (!flightOrigin || !intro || !notebook || !pencilOrigin || !trail || !guide || !title || !sample || !preview || !steps) return;
 
   const desktop = window.matchMedia("(min-width: 761px)");
-  const pointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const wind = createPlaneWind(plane);
   const lenis = new Lenis({ autoRaf: true, lerp: 0.12, anchors: true, stopInertiaOnNavigate: true });
 
   // Measure the static holders, never the moving objects. A step, font or
   // viewport change can shift both targets without any scroll input.
   let draw = () => {};
+  let lastMarker: HTMLElement | null = null;
   const measure = () => {
     const marker = document.getElementById("current-step-number");
     if (!marker) return;
@@ -36,72 +40,101 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
     const number = marker.getBoundingClientRect();
     const print = sample.getBoundingClientRect();
     const heading = title.getBoundingClientRect();
+    const copy = intro.getBoundingClientRect();
+    const book = notebook.getBoundingClientRect();
+    const scrollY = window.scrollY;
     const boundary = guide.getBoundingClientRect().top;
-    const start = Math.max(0, window.scrollY + boundary - window.innerHeight);
-    const end = window.scrollY + boundary - 96;
     const wide = desktop.matches;
-
-    // On narrow screens the preview follows the steps. Land beside the title
-    // and point in from the right to keep both the text and the QR clear.
-    const planeX = (wide ? print.left - 8 : heading.right - 26) - (origin.left + origin.width / 2);
-    const planeY = (wide ? print.top - 20 : heading.top + 14) - (origin.top + origin.height / 2);
-    const pencilX = (wide ? number.left - 4 : heading.right - 68) - (holder.left + holder.width / 2);
-    const pencilY = number.top + number.height / 2 - holder.bottom;
-    const crossing = boundary - holder.bottom + 10;
+    // Use document positions on phones. Changes to the browser toolbar or
+    // keyboard height must not skip the first part of the flight.
+    const start = wide ? Math.max(0, scrollY + Math.min(boundary - window.innerHeight, origin.top - 108)) : 0;
+    const end = scrollY + boundary - 96;
+    const originX = origin.left + origin.width / 2;
+    const originY = origin.top + origin.height / 2;
+    const holderX = holder.left + holder.width / 2;
     const restAngle = parseFloat(getComputedStyle(pencil).getPropertyValue("--rest-angle"));
-    const pencilScale = (wide ? 154 : 65) / holder.height;
-    const endAngle = wide ? -24 : 70;
-    const side = heading.right + 10 - (holder.left + holder.width / 2);
+    const pencilLength = wide ? 154 : Math.min(65, heading.width * .19);
+    const pencilX = (wide ? number.left - 8 : heading.right - pencilLength - 3) - holderX;
+    const pencilY = number.top + number.height / 2 - holder.bottom;
+    const crossing = Math.max(boundary + 10, book.bottom + pencilLength + 18) - holder.bottom;
+    const gapHeight = book.top - 13 - copy.bottom;
+    const gap = copy.bottom + gapHeight / 2;
+    const gapScale = Math.min(.7, gapHeight / origin.width);
+    // Leave room on either side for the projected tips when the plane rolls.
+    const fieldInset = parseFloat(getComputedStyle(notebook).paddingInlineStart);
+    const railWidth = Math.min(.78 * origin.width, .68 * (book.left + fieldInset));
+    const railScale = railWidth / origin.width;
+    const followStep = lastMarker !== null && lastMarker !== marker;
+    lastMarker = marker;
     let lastProgress = -1;
 
     draw = () => {
-      const progress = Math.min(1, Math.max(0, (window.scrollY - start) / Math.max(1, end - start)));
-      if (lastProgress === progress) return;
-      lastProgress = progress;
+      const p = Math.min(1, Math.max(0, (window.scrollY - start) / Math.max(1, end - start)));
+      if (lastProgress === p) return;
+      pencil.toggleAttribute("data-landed", p === 1 && lastProgress === -1 && followStep);
+      lastProgress = p;
 
-      // Bank the plane across the page only after clearing the headline.
-      const turn = Math.sin(progress * Math.PI);
-      const flight = phase(progress, 0.22, 0.86);
-      const drop = 1 - (1 - progress) ** 1.75;
-      // On a phone the plane slips behind the notebook and comes back
-      // into view below it, before the steps enter the viewport.
-      const bank = phase(progress, 0, 0.14) - phase(progress, 0.32, 0.45);
-      const x = wide ? planeX * flight + 20 * turn : planeX * progress + bank * origin.width - 15 * turn;
-      const y = planeY * (wide ? drop : progress);
-      const angle = wide ? 70 * flight + 160 * turn : 12 * progress + 96 * turn;
-      plane.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}deg) rotateX(${30 * turn}deg) scale(${1 - 0.22 * progress})`;
-      trail.style.opacity = String(1 - phase(progress, 0, 0.18));
+      let x, y, angle, bank, size, tipX, tipY, tilt, scale;
+      if (wide) {
+        const turn = Math.sin(p * Math.PI);
+        const flight = phase(p, .27, .86);
+        const takeoff = phase(p, 0, .14) * (1 - flight);
+        const gutter = book.left - copy.right;
+        x = (print.left - 8 - originX) * flight + (copy.right + gutter * .4 - originX) * takeoff;
+        y = (print.top - 20 - originY) * (1 - (1 - p) ** 1.75);
+        angle = 70 * flight + 160 * turn;
+        bank = 28 * Math.sin(2 * Math.PI * p);
+        size = 1 - .22 * p - Math.max(0, 1 - gutter / origin.width) * .65 * takeoff;
 
-      // Move the pencil by its tip. Clear the form, turn over the paper edge,
-      // then arrive on the selected step. Only step changes need a transition.
-      // Follow the outer margin on phones so the pencil never masks a field.
-      const glide = wide ? phase(progress, 0.36, 0.91) : phase(progress, 0.59, 0.9);
-      const margin = wide ? 0 : phase(progress, 0, 0.13) - glide;
-      const tipX = pencilX * glide + side * margin;
-      const tipY = crossing * phase(progress, wide ? 0 : 0.11, wide ? 0.4 : 0.58) +
-        (pencilY - crossing) * phase(progress, wide ? 0.55 : 0.58, 1);
-      const tilt = restAngle + (endAngle - restAngle) * glide - 70 * margin;
-      const scale = 1 + (pencilScale - 1) * phase(progress, 0, 0.65);
-      pencil.toggleAttribute("data-landed", progress === 1);
+        // Clear the bottom of the notebook, then reach the gutter before
+        // descending alongside the heading, even with the last step open.
+        const glide = phase(p, .42, .74);
+        tipX = (pencilX - 16) * glide + 16 * phase(p, .74, 1);
+        tipY = crossing * phase(p, 0, .42) + (pencilY - crossing) * phase(p, .67, 1);
+        tilt = restAngle - (24 + restAngle) * glide;
+        scale = 1 + (pencilLength / holder.height - 1) * phase(p, 0, .5);
+      } else {
+        // Cross in the gap above the binding, bank down the left margin,
+        // then turn along the torn edge to land beside the guide heading.
+        const right = book.right + Math.min(22, book.left - railWidth * .6);
+        const left = Math.max(railWidth * .67 + 2, book.left - railWidth / 2);
+        x = (right - originX) * phase(p, 0, .08)
+          + (left - right) * phase(p, .185, .393)
+          + (heading.right - 26 - left) * phase(p, .66, .965);
+        y = (gap - originY) * (1 - (1 - Math.min(1, p / .245)) ** 1.35)
+          + (boundary - gap) * phase(p, .345, .735)
+          + (heading.top + 14 - boundary) * phase(p, .84, 1);
+        angle = 124 * phase(p, 0, .13) + 90 * phase(p, .16, .25)
+          - 90 * phase(p, .33, .42) - 95 * phase(p, .64, .76) - 18 * phase(p, .84, 1);
+        bank = 25 * phase(p, 0, .15) - 49 * phase(p, .32, .48) + 24 * phase(p, .64, .87);
+        size = 1 + (railScale - 1) * phase(p, 0, .08)
+          + (gapScale - railScale) * (phase(p, .17, .24) - phase(p, .33, .4))
+          + (.78 - railScale) * phase(p, .7, 1);
+
+        // Swing upright before passing the inputs. The pencil follows the
+        // opposite edge and turns in only after its eraser clears the book.
+        const pivot = phase(p, .23, .4);
+        const point = phase(p, .7, .9);
+        tipX = (book.right + 6 - holderX) * (pivot - point) + pencilX * point;
+        tipY = pencilY * phase(p, .38, .86);
+        tilt = restAngle + (2 - restAngle) * pivot + 68 * point;
+        scale = 1 + (pencilLength / holder.height - 1) * phase(p, .24, .68);
+      }
+
+      plane.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}deg) scale(${size})`;
+      wind.position(originX + x, originY + scrollY + y, origin.width * size, bank);
+      trail.style.opacity = String(1 - phase(p, 0, wide ? .14 : .06));
       pencil.style.transform = `translate3d(${tipX}px, ${tipY}px, 0) rotate(${tilt}deg) scale(${scale})`;
-      preview.style.transform = `translate3d(0, ${(1 - progress) * 48}px, 0) rotate(${(progress - 1) * 4}deg)`;
+      preview.style.transform = `translate3d(0, ${(1 - p) * 48}px, 0) rotate(${(p - 1) * 4}deg)`;
     };
     draw();
   };
 
-  const tiltPlane = (event: PointerEvent) => {
-    if (!pointer.matches || event.pointerType !== "mouse" || window.scrollY > window.innerHeight) return;
-    const x = event.clientX / window.innerWidth - 0.5;
-    const y = event.clientY / window.innerHeight - 0.5;
-    plane.style.rotate = `${-y} ${x} 0 ${Math.hypot(x, y) * 24}deg`;
-  };
-
   const observer = new ResizeObserver(measure);
-  for (const element of [flightOrigin, pencilOrigin, guide, sample, ...steps.children]) {
+  for (const element of [flightOrigin, intro, notebook, pencilOrigin, guide, title, sample, ...steps.children]) {
     observer.observe(element);
   }
   window.addEventListener("resize", measure);
-  window.addEventListener("pointermove", tiltPlane);
   lenis.on("scroll", () => draw());
   measure();
 
@@ -109,9 +142,8 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
     lenis.destroy();
     observer.disconnect();
     window.removeEventListener("resize", measure);
-    window.removeEventListener("pointermove", tiltPlane);
+    wind.destroy();
     pencil.removeAttribute("data-landed");
-    plane.style.removeProperty("rotate");
     trail.style.removeProperty("opacity");
     for (const layer of [plane, pencil, preview]) layer.style.removeProperty("transform");
   };

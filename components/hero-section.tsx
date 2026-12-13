@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { ArrowDown } from "lucide-react";
 import { HomeSharing } from "./home-client-shell";
 import { JoinRoom } from "./join-room";
@@ -9,32 +8,28 @@ import styles from "./hero.module.css";
 import desk from "./desk.module.css";
 
 function PaperPlane() {
-  const trail = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const pen = trail.current?.getContext("2d");
-    if (!pen) return;
-    pen.clearRect(0, 0, 480, 210);
-    pen.lineWidth = 4.8;
-    pen.lineCap = "round";
-    pen.strokeStyle = "#848484";
-    pen.setLineDash([14, 16]);
-    pen.beginPath();
-    pen.moveTo(4, 185);
-    pen.bezierCurveTo(75, 80, 279, 73, 242, 153);
-    pen.bezierCurveTo(208, 219, 96, 130, 198, 64);
-    pen.bezierCurveTo(267, 19, 361, 99, 475, 6);
-    pen.stroke();
-  }, []);
-
   return (
     <>
-      <canvas ref={trail} width={480} height={210} className={desk.trail} />
+      <svg className={desk.trail} viewBox="0 0 480 210" fill="none">
+        <path
+          d="M4 185 C75 80 279 73 242 153 C208 219 96 130 198 64 C267 19 361 99 475 6"
+          stroke="#848484" strokeWidth="4.8" strokeLinecap="round" strokeDasharray="14 16"
+        />
+      </svg>
       <div className={desk.plane}>
-        <span className={desk.farWing} />
-        <span className={desk.crease} />
-        <span className={desk.fold} />
-        <span className={desk.nearWing} />
+        <div className={desk.airframe} data-airframe>
+          {[desk.port, desk.starboard].map(side => (
+            <div key={side} className={side}>
+              <span className={desk.keel} />
+              <div className={desk.wing} data-wing>
+                <span className={desk.paper} />
+                <span className={desk.tip}>
+                  <span className={desk.sheen} />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </>
   );

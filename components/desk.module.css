@@ -13,9 +13,6 @@
 .flight {
   position: absolute;
   inset: 0;
-  perspective: 560px;
-  transform-style: preserve-3d;
-  transition: rotate 480ms var(--ease-out);
 }
 
 .trail {
@@ -32,37 +29,63 @@
 .plane {
   position: absolute;
   inset: 0;
-  filter: drop-shadow(3px 12px 7px rgb(93 48 12 / 21%));
-  transform: rotate(4deg) rotateX(9deg) rotateY(-9deg);
-}
-
-.plane span {
-  position: absolute;
-  inset: 0;
-}
-
-.farWing {
-  clip-path: polygon(0 39%, 100% 0, 32% 56%);
-  background: linear-gradient(145deg, #ffbb65 4%, #ff812e 41%, #fa5c05 75%);
-}
-
-.crease {
-  clip-path: polygon(31% 55%, 100% 0, 41% 88%);
-  background: linear-gradient(63deg, #852107 17%, #cd3d02 54%, #f27321);
-}
-
-.fold {
-  clip-path: polygon(41% 88%, 43% 61%, 100% 0);
-  background: linear-gradient(55deg, #ff8438, #de4204 52%, #ed6a17);
-}
-
-.nearWing {
-  clip-path: polygon(42% 61%, 100% 0, 81% 98%);
-  background: linear-gradient(135deg, #ffcd77 17%, #ff9d40 52%, #ff6712 78%, #ff5001);
+  perspective: 460px;
+  filter: drop-shadow(3px 12px 7px rgb(93 48 12 / 22%));
 }
 
 :global(.dark) .plane {
   filter: drop-shadow(4px 14px 9px rgb(0 0 0 / 46%));
+}
+
+.airframe {
+  position: absolute;
+  left: 60%;
+  top: 47%;
+  /* Render the diagonal paper edges at twice their display resolution. */
+  width: 200%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  scale: .5 .5 .5;
+  transform-style: preserve-3d;
+  transform: rotateZ(-34deg) rotateY(21deg) rotateX(25deg);
+}
+
+/* Both sheets pivot around the same nose. The inward folds meet underneath
+   to form the keel. Each wingtip hinges along its own diagonal crease. */
+.airframe * {
+  position: absolute;
+  inset: 0;
+  transform-origin: right center;
+}
+
+.port, .starboard, .wing { transform-style: preserve-3d; }
+.port { transform: rotateZ(4deg); }
+.starboard { transform: scaleY(-1) rotateZ(4deg); }
+
+.keel {
+  clip-path: polygon(100% 50%, 21.5% 50.6%, 14% 27%);
+  transform: rotateX(105deg);
+  background: linear-gradient(20deg, #762005 30%, #cb4107 55%, #ff9c42);
+}
+
+.starboard .keel { background: linear-gradient(20deg, #c43800 31%, #ff7722 58%, #ffd189); }
+
+.wing { transform: rotateX(-6deg); }
+.paper {
+  clip-path: polygon(100% 50%, 22% 50.35%, 10.7% 24.6%);
+  background: linear-gradient(156deg, #ffcb77 4%, #ff8b30 37%, #eb4905 60%);
+}
+.starboard .paper { background: linear-gradient(24deg, #ff5703 10%, #ff9f39 43%, #ffce70 80%); }
+
+.tip {
+  transform: rotateZ(15.69deg) rotateX(-5deg) rotateZ(-15.69deg);
+  clip-path: polygon(100% 50%, 11.3% 25.4%, 0 0);
+  background: linear-gradient(116deg, #ffba5e, #ff8b2c 52%, #fff0ae);
+}
+.starboard .tip { background: linear-gradient(115deg, #ff5908, #ff9c34 54%, #ffdc88); }
+.sheen {
+  background: linear-gradient(120deg, #ffedbd, transparent 58%);
+  opacity: 0;
 }
 
 .pencilPosition {
@@ -134,7 +157,7 @@
 }
 
 @media (max-width: 760px) {
-  .flightPosition { width: 18%; top: 5%; right: 0; z-index: 0; }
+  .flightPosition { width: 18%; top: 5%; right: 0; }
   .trail { width: 145%; left: -114%; top: 70%; transform: rotate(-15deg); }
   .pencilPosition {
     left: calc(100% - min(28vw, 120px));
@@ -151,8 +174,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .plane { animation: unfold 600ms var(--ease-out) backwards; }
+  .plane { animation: unfold 580ms var(--ease-out) backwards, float 5s 580ms ease-in-out infinite; }
   @keyframes unfold {
-    from { opacity: 0; transform: translate3d(-40%, 23%, -30px) rotateY(-30deg) rotateZ(16deg); }
+    from { opacity: 0; transform: translate3d(-30%, 22%, 0) rotateY(-35deg) rotateZ(16deg); }
+    to { transform: translate3d(-1%, 2%, 0) rotate(1deg); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate3d(-1%, 2%, 0) rotate(1deg); }
+    50% { transform: translate3d(1%, -4%, 0) rotate(-2deg); }
   }
 }
