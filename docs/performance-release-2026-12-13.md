@@ -1,6 +1,6 @@
 # Woff performance update · 13 December 2026
 
-The changes are in the local workspace. The hosted Supabase schema and Vercel deployment are unchanged. [The plan and production audit](performance-plan-2026-12-13.md) describe the starting point.
+The measurements below describe the local release candidate. Supabase recorded the migration as `20261213134521_performance_paths` and the Vercel production flag was enabled before the release build. [The plan and production audit](performance-plan-2026-12-13.md) describe the starting point.
 
 ## Results
 
@@ -36,7 +36,7 @@ The mobile median still exceeds 2.5 seconds. These small local samples cannot es
 
 ## Database rollout
 
-1. Keep `NEXT_PUBLIC_WOFF_FAST_RPC=false` for the current hosted schema. Review deployed definitions against the [additive migration](../supabase/migrations/20261213125538_performance_paths.sql). Some historical migration timestamps differ from the repository. Reconcile those before applying the new file to an isolated preview.
+1. Keep `NEXT_PUBLIC_WOFF_FAST_RPC=false` on environments where the migration is absent. Review deployed definitions against the [additive migration](../supabase/migrations/20261213134521_performance_paths.sql). Some historical migration timestamps differ from the repository. Reconcile those before applying the new file to an isolated preview.
 2. Apply the migration to the preview database first. Set `NEXT_PUBLIC_WOFF_FAST_RPC=true` for that preview build and rebuild. The flag changes both browser and server code. It opts into membership snapshots by room ID, combined invitation reads, note sharing metadata, atomic handoff creation, account/dashboard reads and message writes. New message retries reuse their operation UUID. Same-text sends use distinct IDs.
 3. Verify the preview with two independent sessions, expired and revoked links, read-only rooms, privacy changes, lost acknowledgements and interrupted transfers. The migration keeps existing calls available. To roll back, rebuild with the flag disabled or restore the preceding deployment. Avoid replaying a failed write through the older path.
 4. Keep Vercel and Supabase in Singapore. Compare the same devices, data and network profiles before promoting a preview. Use the [release checks](performance-plan-2026-12-13.md#5-infrastructure-and-release-checks) for sample sizes, rollback criteria and follow-up.
