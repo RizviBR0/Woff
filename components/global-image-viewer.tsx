@@ -1,168 +1,233 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
-  X,
-  Download,
-  ChevronLeft,
-  ChevronRight,
-  Edit3,
-  Loader2,
+  ArrowUpRight, ChevronLeft, ChevronRight, Download, Edit3, FolderArchive,
+  ImageOff, Loader2, RotateCw, X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { downloadFileFromUrl, triggerBlobDownload } from "@/lib/download";
 import { addArchiveFiles, generateArchive } from "@/lib/archive";
+import { formatBytes } from "@/lib/utils";
+import type { UploadedFileItem } from "./entries/entry-types";
+import { PaperPlane } from "./paper-plane";
+import styles from "./image-viewer.module.css";
 
 interface GlobalImageViewerProps {
   images: string[];
+  items?: UploadedFileItem[];
+  previewRoot?: PreviewRoot;
   initialIndex?: number;
   isOpen: boolean;
   onClose: () => void;
-  // Optional callback to determine the filename for the single image download
   getDownloadFilename?: (index: number) => string;
   onEdit?: (imageUrl: string, index: number) => void;
 }
 
+function OpeningImage() {
+  const sky = useId();
+  return (
+    <div className={styles.loading} role="status">
+      <div className={styles.prints} aria-hidden="true">
+        <div className={styles.print}>
+          <svg viewBox="0 0 144 100" fill="none">
+            <defs>
+              <linearGradient id={sky} x2="0" y2="1">
+                <stop stopColor="#7797bd" />
+                <stop offset=".52" stopColor="#ffbf93" />
+                <stop offset=".75" stopColor="#ffe3ad" />
+              </linearGradient>
+            </defs>
+            <path fill={`url(#${sky})`} d="M0 0h144v100H0z" />
+            <circle cx="42" cy="46" r="14" fill="#fff4cc" />
+            <path fill="#fff8e1" opacity=".56" d="M6 35l22-3 6 1 13-1-10 2zM78 13l17-3 14 1 16-1-22 3z" />
+            <path fill="#a47c85" d="M0 64l12-7 12 5 18-8 10 4 26-16 20 13 21-8 25 14v39H0z" />
+            <path fill="#605c79" d="M0 54l17 7 9-1 36 14 30-13 12 1 40-22v60H0z" />
+            <path fill="#354261" d="M0 64l25 6 11-1 30 12 23-6 13-7 10 2 32-13v43H0z" />
+            <path fill="#172a44" d="M0 80l27-6 62 17 32-11 23-16v36H0z" />
+            <path d="M55 83C85 60 114 72 102 82S78 69 99 56C112 48 125 44 131 27"
+              stroke="#fff" strokeLinecap="round" strokeWidth="1.6" strokeDasharray="3 5" />
+          </svg>
+          <div className={styles.plane}><PaperPlane /></div>
+        </div>
+      </div>
+      <span>Opening image</span>
+    </div>
+  );
+}
+
+type PreviewRoot = RefObject<HTMLDivElement>;
+
+// Copy pixels only from this entry's mounted images. Never fetch a thumbnail
+// or retain any photo data after the viewer closes.
+function findPreview(root: PreviewRoot | undefined, url: string) {
+  return Array.from(root?.current?.querySelectorAll("img") ?? [])
+    .find(image => image.getAttribute("src") === url);
+}
+
+function paintPreview(canvas: HTMLCanvasElement, image: HTMLImageElement, limit: number) {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  if (!image.complete || !width || !height) return false;
+  const scale = Math.min(1, limit / Math.max(width, height));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) return false;
+  try {
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function ImageStage({ url, name, previewRoot, thumbnail, onRetry }: {
+  url: string;
+  name: string;
+  previewRoot?: PreviewRoot;
+  thumbnail: RefObject<HTMLCanvasElement>;
+  onRetry: () => void;
+}) {
+  const image = useRef<HTMLImageElement>(null);
+  const preview = useRef<HTMLCanvasElement>(null);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [hasPreview, setHasPreview] = useState(false);
+
+  useLayoutEffect(() => {
+    const original = image.current;
+    if (!original) return;
+    const source = findPreview(previewRoot, url);
+    let active = true;
+    const showPreview = () => {
+      if (!source || !preview.current || !paintPreview(preview.current, source, 1600)) return;
+      if (source.naturalWidth > preview.current.width) {
+        preview.current.style.width = `${source.naturalWidth}px`;
+      }
+      setHasPreview(true);
+    };
+    const loaded = async () => {
+      // Wait for decoding as well as network completion before removing the print.
+      try { await original.decode(); } catch { /* Some formats can display without decode(). */ }
+      if (!active) return;
+      if (thumbnail.current && paintPreview(thumbnail.current, original, 112)) {
+        thumbnail.current.hidden = false;
+      }
+      setState("ready");
+    };
+    const failed = () => setState("failed");
+
+    if (original.complete) {
+      if (original.naturalWidth) void loaded();
+      else failed();
+    } else {
+      showPreview();
+      source?.addEventListener("load", showPreview);
+      original.addEventListener("load", loaded);
+      original.addEventListener("error", failed);
+    }
+    return () => {
+      active = false;
+      source?.removeEventListener("load", showPreview);
+      original.removeEventListener("load", loaded);
+      original.removeEventListener("error", failed);
+    };
+  }, [previewRoot, thumbnail, url]);
+
+  if (state === "failed") {
+    return (
+      <div className={styles.error} role="alert">
+        <ImageOff size={32} strokeWidth={1.5} aria-hidden />
+        <p>Couldn’t open this image</p>
+        <div>
+          <button type="button" onClick={onRetry}><RotateCw size={16} /> Try again</button>
+          <a href={url} target="_blank" rel="noopener noreferrer">Open in new tab <ArrowUpRight size={16} /></a>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {state === "loading" && (
+        <>
+          <canvas ref={preview} className={styles.photo} hidden={!hasPreview} aria-hidden />
+          {hasPreview ? (
+            <div role="status" className={styles.progress}>
+              <span className="sr-only">Loading full size</span>
+            </div>
+          ) : <OpeningImage />}
+        </>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- private originals require the room session */}
+      <img ref={image} src={url} alt={name} decoding="async" draggable={false}
+        className={styles.photo} data-reveal={!hasPreview} hidden={state !== "ready"} />
+    </>
+  );
+}
+
+function Thumbnail({ src, index, previewRoot, current, activeThumb, onSelect }: {
+  src: string;
+  index: number;
+  previewRoot?: PreviewRoot;
+  current: boolean;
+  activeThumb?: RefObject<HTMLCanvasElement>;
+  onSelect: () => void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const source = findPreview(previewRoot, src);
+    const canvas = button.current?.querySelector("canvas");
+    if (!source || !canvas) return;
+    const draw = () => {
+      if (paintPreview(canvas, source, 112)) canvas.hidden = false;
+    };
+    draw();
+    source.addEventListener("load", draw);
+    return () => source.removeEventListener("load", draw);
+  }, [previewRoot, src]);
+
+  useLayoutEffect(() => {
+    if (current) button.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current]);
+
+  return (
+    <button type="button" className={styles.thumbnail} ref={button} onClick={onSelect}
+      aria-label={`View image ${index + 1}`} aria-current={current ? "true" : undefined}>
+      <canvas ref={activeThumb} hidden aria-hidden />
+      <span>{index + 1}</span>
+    </button>
+  );
+}
+
 export function GlobalImageViewer({
-  images,
-  initialIndex = 0,
-  isOpen,
-  onClose,
-  getDownloadFilename,
-  onEdit,
+  images, items, previewRoot, initialIndex = 0, isOpen, onClose, getDownloadFilename, onEdit,
 }: GlobalImageViewerProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const [isBright, setIsBright] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [imageLoading, setImageLoading] = useState(true);
-  const [imageError, setImageError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-
-  const safeIndex =
-    images.length > 0
-      ? Math.min(Math.max(0, currentIndex), images.length - 1)
-      : 0;
-  const currentUrl = images[safeIndex] ?? "";
+  const activeThumb = useRef<HTMLCanvasElement>(null);
+  const viewer = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    setCurrentIndex(initialIndex);
+  }, [initialIndex, isOpen]);
 
-  useEffect(() => {
-    const clamped =
-      images.length > 0
-        ? Math.min(Math.max(0, initialIndex), images.length - 1)
-        : 0;
-    setCurrentIndex(clamped);
-    setImageLoading(true);
-    setImageError(false);
-  }, [initialIndex, isOpen, images.length]);
+  if (!isOpen || !images.length) return null;
+  const safeIndex = Math.min(Math.max(0, currentIndex), images.length - 1);
+  const currentUrl = images[safeIndex];
+  const item = items?.find(file => file.url === currentUrl);
+  const name = item?.name || getDownloadFilename?.(safeIndex) || `Image ${safeIndex + 1}`;
+  const multiple = images.length > 1;
+  const dimensions = item?.width && item.height ? `${item.width} × ${item.height}` : null;
 
-  // Analyze brightness and sync cached image state
-  useEffect(() => {
-    if (!isOpen || !currentUrl) return;
-
-    let isMounted = true;
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      setImageLoading(false);
-      setImageError(false);
-    } else {
-      setImageLoading(true);
-      setImageError(false);
-    }
-
-    const analyzeImageBrightness = (dataUrl: string): Promise<boolean> => {
-      return new Promise((resolve) => {
-        const img = new window.Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          try {
-            const canvas = document.createElement("canvas");
-            const ctx = canvas.getContext("2d");
-            if (!ctx) return resolve(false);
-
-            // Brightness only needs a representative sample. Downsampling
-            // avoids allocating a full-resolution canvas for large photos.
-            canvas.width = 32;
-            canvas.height = 32;
-            ctx.drawImage(img, 0, 0, 32, 32);
-
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imageData.data;
-            let totalBrightness = 0;
-            let pixelCount = 0;
-
-            for (let i = 0; i < data.length; i += 4) {
-              const r = data[i];
-              const g = data[i + 1];
-              const b = data[i + 2];
-              const a = data[i + 3];
-              if (a > 0) {
-                const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-                totalBrightness += brightness;
-                pixelCount++;
-              }
-            }
-            resolve(pixelCount > 0 && totalBrightness / pixelCount > 128);
-          } catch {
-            resolve(false);
-          }
-        };
-        img.onerror = () => resolve(false);
-        img.src = dataUrl;
-      });
-    };
-
-    analyzeImageBrightness(currentUrl).then((bright) => {
-      if (isMounted) setIsBright(bright);
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [safeIndex, currentUrl, isOpen]);
-
-  const goToPrevious = useCallback(() => {
-    if (images.length === 0) return;
-    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : images.length - 1));
-  }, [images.length]);
-
-  const goToNext = useCallback(() => {
-    if (images.length === 0) return;
-    setCurrentIndex((prev) => (prev < images.length - 1 ? prev + 1 : 0));
-  }, [images.length]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case "Escape":
-          onClose();
-          break;
-        case "ArrowLeft":
-          goToPrevious();
-          break;
-        case "ArrowRight":
-          goToNext();
-          break;
-      }
-    };
-
-    const previousOverflow = document.body.style.overflow;
-    document.addEventListener("keydown", handleKeyDown);
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isOpen, onClose, goToPrevious, goToNext]);
+  const navigate = (direction: number) => {
+    setCurrentIndex((safeIndex + direction + images.length) % images.length);
+  };
 
   const downloadImage = async (dataUrl: string, filename: string) => {
     if (isDownloading) return;
@@ -222,190 +287,102 @@ export function GlobalImageViewer({
     }
   };
 
-  if (!isOpen || !mounted || images.length === 0) return null;
-
-  // Theming based on brightness
-  const modalBg = isBright ? "bg-gray-100/95" : "bg-black/95";
-  const btnClasses = isBright
-    ? "bg-black/80 hover:bg-black text-white border-black/40"
-    : "bg-white/80 hover:bg-white text-black border-white/40";
-  const textClasses = isBright ? "text-black" : "text-white";
-  const subtleTextClasses = isBright ? "text-black/70" : "text-white/70";
-  const surfaceClasses = isBright
-    ? "bg-black/5 border-black/10"
-    : "bg-white/10 border-white/15";
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Image viewer (${safeIndex + 1} of ${images.length})`}
-      className={`fixed inset-0 z-[9999] ${modalBg} backdrop-blur-sm flex items-center justify-center transition-colors duration-300`}
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full h-full flex items-center justify-center p-4 2xl:p-12"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Navigation arrows */}
-        {images.length > 1 && (
-          <>
-            <Button
-              variant="secondary"
-              size="icon"
-              aria-label="Previous image"
-              className={`absolute left-4 z-10 h-10 w-10 md:h-12 md:w-12 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 hover:scale-105 ${btnClasses}`}
-              onClick={goToPrevious}
-            >
-              <ChevronLeft className="h-6 w-6" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="icon"
-              aria-label="Next image"
-              className={`absolute right-4 z-10 h-10 w-10 md:h-12 md:w-12 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 hover:scale-105 ${btnClasses}`}
-              onClick={goToNext}
-            >
-              <ChevronRight className="h-6 w-6" />
-            </Button>
-          </>
-        )}
-
-        {/* Top Right Controls */}
-        <div className="absolute top-4 right-4 z-50 flex gap-3">
-          {onEdit && (
-            <Button
-              size="icon"
-              variant="secondary"
-              className={`h-10 w-10 md:h-11 md:w-11 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 hover:scale-105 ${btnClasses}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(currentUrl, safeIndex);
-              }}
-              title="Edit image"
-              aria-label="Edit image"
-            >
-              <Edit3 className="h-5 w-5 md:h-6 md:w-6" />
-            </Button>
-          )}
-          <Button
-            size="icon"
-            variant="secondary"
-            disabled={isDownloading}
-            className={`h-10 w-10 md:h-11 md:w-11 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 hover:scale-105 ${btnClasses}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              const filename = getDownloadFilename
-                ? getDownloadFilename(safeIndex)
-                : `image-${Date.now()}.png`;
-              downloadImage(currentUrl, filename);
-            }}
-            title={isDownloading ? "Downloading…" : "Download image"}
-            aria-label={isDownloading ? "Downloading image" : "Download image"}
-          >
-            {isDownloading ? (
-              <Loader2 className="h-5 w-5 md:h-6 md:w-6 animate-spin" />
-            ) : (
-              <Download className="h-5 w-5 md:h-6 md:w-6" />
-            )}
-          </Button>
-          <Button
-            size="icon"
-            variant="secondary"
-            className={`h-10 w-10 md:h-11 md:w-11 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 hover:scale-105 ${btnClasses}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            title="Close (Esc)"
-            aria-label="Close image viewer"
-          >
-            <X className="h-5 w-5 md:h-6 md:w-6" />
-          </Button>
-        </div>
-
-        {/* Top Left Controls */}
-        {images.length > 1 && (
-          <div className="absolute top-4 left-4 z-50 flex gap-3">
-            <Button
-              variant="secondary"
-              disabled={isZipping}
-              className={`h-10 md:h-11 rounded-full shadow-2xl border backdrop-blur-md transition-all duration-300 px-4 font-semibold ${btnClasses}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                downloadAllAsZip();
-              }}
-            >
-              {isZipping ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4 mr-2" />
+  return (
+    <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={styles.backdrop} />
+        <Dialog.Content
+          ref={viewer}
+          className={styles.viewer}
+          aria-describedby={undefined}
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            previousFocus.current = document.activeElement as HTMLElement;
+            viewer.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            previousFocus.current?.focus({ preventScroll: true });
+          }}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || !multiple) return;
+            if (event.key === "ArrowLeft") navigate(-1);
+            else if (event.key === "ArrowRight") navigate(1);
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          <header className={styles.header}>
+            <div className={styles.file} aria-live="polite" aria-atomic="true">
+              <Dialog.Title title={name} dir="auto">{name}</Dialog.Title>
+              <p>
+                {multiple && <span>{safeIndex + 1} of {images.length}</span>}
+                {dimensions && <span className={styles.dimensions}>{dimensions}</span>}
+                {item?.size ? <span>{formatBytes(item.size)}</span> : null}
+              </p>
+            </div>
+            <div className={styles.tools}>
+              {multiple && (
+                <button type="button" disabled={isZipping} onClick={downloadAllAsZip}
+                  aria-label={isZipping ? "Creating ZIP" : "Download all images as ZIP"}
+                  title="Download all images as ZIP" className={styles.archive}>
+                  {isZipping ? <Loader2 className="animate-spin" /> : <FolderArchive />}
+                  <span>{isZipping ? "Creating ZIP…" : "Download all (.zip)"}</span>
+                </button>
               )}
-              {isZipping ? "Creating ZIP…" : "Download All ZIP"}
-            </Button>
-          </div>
-        )}
-
-        {/* Image counter */}
-        {images.length > 1 && (
-          <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 z-50 transition-colors duration-300">
-            <div className={`backdrop-blur-md border rounded-full px-4 py-1.5 font-medium text-sm shadow-xl ${
-              isBright ? "bg-white/50 border-black/10 text-black" : "bg-black/50 border-white/10 text-white"
-            }`}>
-              {safeIndex + 1} / {images.length}
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(currentUrl, safeIndex)}
+                  title="Edit image" aria-label="Edit image"><Edit3 /></button>
+              )}
+              <button type="button" disabled={isDownloading}
+                onClick={() => downloadImage(currentUrl, getDownloadFilename?.(safeIndex) || item?.name || `image-${Date.now()}.png`)}
+                title="Download image" aria-label={isDownloading ? "Downloading image" : "Download image"}>
+                {isDownloading ? <Loader2 className="animate-spin" /> : <Download />}
+              </button>
+              <Dialog.Close className={styles.close} title="Close (Esc)" aria-label="Close image viewer">
+                <X />
+              </Dialog.Close>
             </div>
-          </div>
-        )}
+          </header>
 
-        {/* Main image container */}
-        <div className="relative flex items-center justify-center max-w-[95vw] max-h-[88vh] min-h-[160px] min-w-[160px]">
-          {imageLoading && !imageError && (
-            <div className={`relative flex flex-col items-center justify-center w-[85vw] sm:w-[580px] h-[50vh] sm:h-[480px] max-w-[92vw] max-h-[85vh] rounded-2xl backdrop-blur-xl border overflow-hidden shadow-2xl animate-in fade-in duration-200 ${surfaceClasses}`}>
-              <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/15 dark:via-white/10 to-transparent pointer-events-none" />
-              <div className="flex flex-col items-center gap-3 z-10">
-                <div className={`h-12 w-12 rounded-2xl backdrop-blur-md flex items-center justify-center shadow-lg border ${surfaceClasses}`}>
-                  <Loader2 className="h-6 w-6 animate-spin text-orange-500" />
-                </div>
-                <span className={`text-xs font-medium tracking-tight ${textClasses}`}>
-                  Loading full image…
-                </span>
+          <div className={styles.stage}
+            onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+            onTouchStart={event => {
+              const finger = event.touches[0];
+              touch.current = event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
+            }}
+            onTouchEnd={event => {
+              const start = touch.current;
+              touch.current = null;
+              if (!multiple || !start || event.touches.length) return;
+              const dx = event.changedTouches[0].clientX - start.x;
+              const dy = event.changedTouches[0].clientY - start.y;
+              if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.5)) navigate(dx < 0 ? 1 : -1);
+            }}
+          >
+            <ImageStage key={`${safeIndex}-${retry}-${currentUrl}`}
+              url={currentUrl} name={name} previewRoot={previewRoot}
+              thumbnail={activeThumb} onRetry={() => setRetry(value => value + 1)} />
+          </div>
+
+          {multiple && (
+            <div className={styles.gallery}>
+              <button type="button" className={styles.previous} onClick={() => navigate(-1)}
+                title="Previous image (←)" aria-label="Previous image"><ChevronLeft /></button>
+              <div className={styles.strip} role="group" aria-label="Images">
+                {images.map((src, i) => (
+                  <Thumbnail key={`${i}-${src}`} src={src} index={i} previewRoot={previewRoot}
+                    current={i === safeIndex} activeThumb={i === safeIndex ? activeThumb : undefined}
+                    onSelect={() => setCurrentIndex(i)} />
+                ))}
               </div>
+              <button type="button" className={styles.next} onClick={() => navigate(1)}
+                title="Next image (→)" aria-label="Next image"><ChevronRight /></button>
             </div>
           )}
-
-          {imageError ? (
-            <div className={`flex flex-col items-center justify-center gap-3 text-center p-8 rounded-2xl backdrop-blur-md border max-w-sm shadow-2xl ${surfaceClasses} ${textClasses}`}>
-              <p className="text-sm font-semibold">Unable to display image</p>
-              <p className={`text-xs ${subtleTextClasses}`}>The file could not be rendered inline.</p>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-1 text-xs"
-                onClick={() => window.open(currentUrl, "_blank", "noopener,noreferrer")}
-              >
-                Open in new tab
-              </Button>
-            </div>
-          ) : (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              ref={imgRef}
-              key={`${safeIndex}-${currentUrl}`}
-              src={currentUrl}
-              alt={`Viewing image ${safeIndex + 1}`}
-              onLoad={() => setImageLoading(false)}
-              onError={() => {
-                setImageLoading(false);
-                setImageError(true);
-              }}
-              className={`max-h-[88vh] max-w-[92vw] w-auto h-auto object-contain rounded-xl drop-shadow-2xl select-none transition-all duration-300 ${
-                imageLoading ? "opacity-0 scale-95 blur-sm absolute pointer-events-none" : "opacity-100 scale-100 blur-0 relative"
-              }`}
-            />
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

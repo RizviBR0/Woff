@@ -2,7 +2,7 @@
 
 import { TimelineImage } from "./timeline-image";
 import { loadUploadLibrary } from "@/lib/upload-library";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Edit3, Eye, ImageOff } from "lucide-react";
 import { toast } from "sonner";
@@ -97,6 +97,7 @@ function isSafePreviewUrl(url: unknown): url is string {
 }
 
 export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntryCardProps) {
+  const previewRoot = useRef<HTMLDivElement>(null);
   const [showGallery, setShowGallery] = useState(false);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -243,7 +244,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     if (drawingDataUrl || (items.length === 1 && entry.meta?.presentation === "drawing")) {
       const src = drawingDataUrl || items[0]?.url;
       return (
-        <div className="relative group/drawing overflow-hidden rounded-2xl border bg-white shadow-sm max-w-lg">
+        <div ref={previewRoot} className="relative group/drawing overflow-hidden rounded-2xl border bg-white shadow-sm max-w-lg">
           <ShimmerImage
             dimensions={items[0]}
             src={src}
@@ -279,7 +280,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     // Single photo URL (legacy or direct)
     if (singlePhotoUrl) {
       return (
-        <div className="relative group/photo overflow-hidden rounded-2xl border bg-card max-w-lg">
+        <div ref={previewRoot} className="relative group/photo overflow-hidden rounded-2xl border bg-card max-w-lg">
           <ShimmerImage
             src={singlePhotoUrl}
             alt="Photo"
@@ -328,7 +329,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     if (allImages.length === 1) {
       const src = allImages[0];
       return (
-        <div className="relative group/photo overflow-hidden rounded-2xl border bg-card max-w-lg">
+        <div ref={previewRoot} className="relative group/photo overflow-hidden rounded-2xl border bg-card max-w-lg">
           <ShimmerImage
             dimensions={items[0]}
             src={src}
@@ -365,6 +366,7 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     return (
       <div className="space-y-2 max-w-xl">
         <div
+          ref={previewRoot}
           className={`grid gap-1.5 rounded-2xl overflow-hidden ${
             allImages.length === 2
               ? "grid-cols-2"
@@ -436,6 +438,8 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
       {showGallery && (
         <GlobalImageViewer
           images={galleryImages}
+          previewRoot={previewRoot}
+          items={items}
           initialIndex={galleryIndex}
           isOpen={showGallery}
           onClose={() => setShowGallery(false)}

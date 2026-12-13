@@ -2,7 +2,7 @@
 
 import { TimelineImage } from "./timeline-image";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -104,6 +104,7 @@ export function FileEntryCard({ entry, spaceSlug, canWrite = true }: FileEntryCa
   const [openingNoteIndex, setOpeningNoteIndex] = useState<number | null>(null);
   const [videoViewerIndex, setVideoViewerIndex] = useState<number | null>(null);
   const [imageViewerIndex, setImageViewerIndex] = useState<number | null>(null);
+  const previewRoot = useRef<HTMLDivElement>(null);
 
   const isPlaceholder =
     entry.id.startsWith("placeholder-") || Boolean(entry.isLoading);
@@ -300,6 +301,7 @@ export function FileEntryCard({ entry, spaceSlug, canWrite = true }: FileEntryCa
         {/* Mixed-batch photo previews (when photos & videos/files were sent together) */}
         {imageItems.length > 0 && (
           <div
+            ref={previewRoot}
             className={`grid gap-1.5 overflow-hidden rounded-2xl ${
               imageItems.length === 1
                 ? "max-w-md grid-cols-1"
@@ -451,6 +453,8 @@ export function FileEntryCard({ entry, spaceSlug, canWrite = true }: FileEntryCa
       {imageViewerIndex !== null && (
         <GlobalImageViewer
           images={imageItems.map((img) => img.url)}
+          previewRoot={previewRoot}
+          items={imageItems}
           initialIndex={imageViewerIndex}
           isOpen={imageViewerIndex !== null}
           onClose={() => setImageViewerIndex(null)}
