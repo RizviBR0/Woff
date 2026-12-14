@@ -29,7 +29,64 @@
   margin-left: var(--rail);
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  height: 100dvh;
+}
+.history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+/* Anchor the single chronological list at the bottom before React starts. */
+.history:not([data-ready]) {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.readOnlyDock {
+  position: sticky;
+  bottom: env(safe-area-inset-bottom);
+  z-index: 30;
+  margin-top: auto;
+}
+.jump {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  margin-left: -22px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: 0 2px 4px #0001, 0 5px 18px #0002;
+}
+.count, .receiving {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  border-radius: 999px;
+  background: #ff722b;
+  color: #271204;
+  box-shadow: 0 0 0 2px hsl(var(--background));
+}
+.count {
+  min-width: 21px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.receiving { width: 10px; height: 10px; top: 0; right: 1px; }
+@media (hover: hover) {
+  .jump:hover { background: hsl(var(--muted)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jump { transition: transform .15s var(--ease-out); }
+  .jump:active { transform: scale(.94); }
 }
 .room[data-empty="true"] .workspace {
   background-image: radial-gradient(circle, var(--dot) .8px, transparent 1px);

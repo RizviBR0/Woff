@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClientSupabaseClient, subscribeWithSession } from "@/lib/supabase-browser";
 import type { Entry } from "@/components/entry-card";
 import type { Space } from "@/lib/actions";
@@ -88,7 +88,7 @@ export function useSpaceRealtime({
   const isNearBottomRef = useRef(true);
   const entriesRef = useRef<Entry[]>(entries);
   entriesRef.current = entries;
-  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
   const [knownIds] = useState(() => new Set(entries.map(e => e.id)));
   const knownEntryIdsRef = useRef(knownIds);
   const onIncomingMessageRef = useRef(onIncomingMessage);
@@ -102,20 +102,45 @@ export function useSpaceRealtime({
     roomRef.current = space;
   });
 
-  useEffect(() => {
-    return () => {
-      if (scrollTimerRef.current) {
-        clearTimeout(scrollTimerRef.current);
-      }
+  useLayoutEffect(() => {
+    const history = historyRef.current;
+    const content = history?.firstElementChild;
+    if (!history || !content) return;
+
+    // CSS starts the viewport at the end even before hydration. Switch to
+    // normal top-based scrolling so appends preserve a reader's position.
+    history.dataset.ready = "";
+    history.scrollTop = history.scrollHeight;
+    const onScroll = () => {
+      const atEnd = history.scrollHeight - history.clientHeight - history.scrollTop <= 4;
+      if (atEnd === isNearBottomRef.current) return;
+      isNearBottomRef.current = atEnd;
+      setReadingHistory(!atEnd);
+      if (atEnd) setBelowViewport([]);
     };
-  }, []);
+    onScroll();
+    history.addEventListener("scroll", onScroll, { passive: true });
+    // Follow resizes from uploads, decoded images and the growing composer
+    // only while the reader is already following the latest message.
+    const observer = new ResizeObserver(() => {
+      if (isNearBottomRef.current) history.scrollTop = history.scrollHeight;
+      else onScroll();
+    });
+    observer.observe(content);
+    observer.observe(history);
+    return () => {
+      observer.disconnect();
+      history.removeEventListener("scroll", onScroll);
+    };
+  }, [space.id]);
 
   const scrollToBottom = useCallback(() => {
-    window.scrollTo({
-      top: document.documentElement.scrollHeight,
+    const history = historyRef.current;
+    if (!history) return;
+    history.scrollTo({
+      top: history.scrollHeight,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-    setBelowViewport(current => current.length ? [] : current);
   }, []);
 
   const setEntries = useCallback((action: React.SetStateAction<Entry[]>) => {
@@ -139,13 +164,8 @@ export function useSpaceRealtime({
         if (prev.some((e) => e.id === entry.id)) return prev;
         return [...prev, entry];
       });
-      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = setTimeout(() => {
-        scrollTimerRef.current = null;
-        scrollToBottom();
-      }, 100);
     },
-    [scrollToBottom, setEntries],
+    [setEntries],
   );
 
   const handleUpdateEntry = useCallback(
@@ -304,29 +324,6 @@ export function useSpaceRealtime({
     [currentDeviceId, setEntries],
   );
 
-  useEffect(() => {
-    if (!incoming.length || !isNearBottomRef.current) return;
-    const frame = requestAnimationFrame(scrollToBottom);
-    return () => cancelAnimationFrame(frame);
-  }, [incoming, scrollToBottom]);
-
-  // Track window scroll to see if user is near bottom
-  useEffect(() => {
-    const handleScroll = () => {
-      const remaining =
-        document.documentElement.scrollHeight -
-        window.innerHeight -
-        window.scrollY;
-      const near = remaining < 180;
-      if (isNearBottomRef.current !== near) setReadingHistory(!near);
-      isNearBottomRef.current = near;
-      if (near) setBelowViewport(current => current.length ? [] : current);
-    };
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   // Clear unread tab count on focus
   useEffect(() => {
     const clearTabCounter = () => {
@@ -344,7 +341,8 @@ export function useSpaceRealtime({
 
   // Dwell timer to mark unseen message as read
   useEffect(() => {
-    if (!firstUnseenEntryId) return;
+    const history = historyRef.current;
+    if (!firstUnseenEntryId || !history) return;
     let seenTimer: number | null = null;
     const checkIfSeen = () => {
       if (document.visibilityState !== "visible" || !document.hasFocus()) {
@@ -355,8 +353,9 @@ export function useSpaceRealtime({
       const target = document.getElementById(`entry-${firstUnseenEntryId}`);
       if (!target) return;
       const rect = target.getBoundingClientRect();
+      const bounds = history.getBoundingClientRect();
       const visibleHeight =
-        Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+        Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
       const isSeen = visibleHeight >= Math.min(rect.height * 0.5, 120);
       if (isSeen && !seenTimer) {
         seenTimer = window.setTimeout(() => {
@@ -368,14 +367,14 @@ export function useSpaceRealtime({
       }
     };
     const frame = requestAnimationFrame(checkIfSeen);
-    window.addEventListener("scroll", checkIfSeen, { passive: true });
+    history.addEventListener("scroll", checkIfSeen, { passive: true });
     window.addEventListener("resize", checkIfSeen, { passive: true });
     window.addEventListener("focus", checkIfSeen);
     document.addEventListener("visibilitychange", checkIfSeen);
     return () => {
       cancelAnimationFrame(frame);
       if (seenTimer) window.clearTimeout(seenTimer);
-      window.removeEventListener("scroll", checkIfSeen);
+      history.removeEventListener("scroll", checkIfSeen);
       window.removeEventListener("resize", checkIfSeen);
       window.removeEventListener("focus", checkIfSeen);
       document.removeEventListener("visibilitychange", checkIfSeen);
@@ -454,8 +453,7 @@ export function useSpaceRealtime({
       onIncomingMessageRef.current?.();
       setUnseen(current => [...current, entry.id]);
       if (document.hidden || !document.hasFocus()) setTabUnreadCount(count => count + 1);
-      if (isNearBottomRef.current) requestAnimationFrame(scrollToBottom);
-      else setBelowViewport(current => [...current, entry.id]);
+      if (!isNearBottomRef.current) setBelowViewport(current => [...current, entry.id]);
     };
 
     const channel = supabase
@@ -573,7 +571,6 @@ export function useSpaceRealtime({
     transfers,
     handleRemoveEntry,
     addEntryIfNotExists,
-    scrollToBottom,
     setEntries,
   ]);
 
@@ -589,7 +586,9 @@ export function useSpaceRealtime({
     connectionStatus,
     onlineCount,
     newItemsCount: belowViewport.length,
-    incomingSender: readingHistory ? timeline.find(item => item.incoming)?.created_by_device_id : null,
+    historyRef,
+    readingHistory,
+    receiving: readingHistory && timeline.some(item => item.incoming),
     firstUnseenEntryId,
     unseenMessageCount: unseen.length,
     tabUnreadCount,

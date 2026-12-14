@@ -11,7 +11,6 @@ import {
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { transferKey } from "@/lib/room-transfers";
-import { displayNameForDevice } from "@/lib/display-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -188,7 +187,9 @@ export function SpaceContainer({
     connectionStatus,
     onlineCount,
     newItemsCount,
-    incomingSender,
+    historyRef,
+    readingHistory,
+    receiving,
     firstUnseenEntryId,
     unseenMessageCount,
     scrollToBottom,
@@ -829,95 +830,101 @@ export function SpaceContainer({
           </div>
         </header>
 
-        <div className="mx-auto flex w-full max-w-screen-xl flex-1 flex-col px-3 min-[360px]:px-4 sm:px-6 lg:px-10">
-          {(space.welcome_text || (!canPost && hasPosted)) && (
-            <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl space-y-2 rounded-xl border border-border bg-card px-4 py-3">
-              {space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}
-              {!canPost && hasPosted && <p className="text-sm">Read-only room</p>}
-            </section>
-          )}
-          {!canPost && !hasPosted && (
-            <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
-              <div aria-hidden className="relative mb-6 aspect-[1.18] w-16"><PaperPlane /></div>
-              <h2 className="text-xl font-semibold tracking-tight">Read-only room</h2>
-              <p className="mt-2 max-w-[270px] text-sm leading-relaxed text-muted-foreground">
-                You can read messages and download files here as they arrive.
-              </p>
-            </section>
-          )}
-          <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 py-8 empty:hidden">
-            <AnimatePresence initial={false} mode="popLayout">
-              {!showCenteredComposer && timeline.map((entry) => (
-                <motion.div
-                  key={transferKey(entry) ?? entry.renderKey ?? entry.id}
-                  layout={reduceMotion ? false : "position"}
-                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: reduceMotion ? 0 : -6, scale: reduceMotion ? 1 : 0.98, pointerEvents: "none" }}
-                  transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  {entry.id === (firstUnseenEntryId || dividerId) && (
-                    <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
-                  )}
-                  <EntryCard
-                    canWrite={canPost}
-                    entry={entry}
-                    startTransfer={startTransfer}
-                    spaceSlug={space.slug}
-                    currentDeviceId={currentDeviceId || null}
-                    onDelete={handleRemoveEntry}
-                    onUpdate={handleUpdateEntry}
-                    onReplace={handleReplaceEntry}
-                    onNewEntry={handleNewEntry}
-                  />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-
-          {canPost && (
-            <div className={showCenteredComposer ? styles.center : styles.dock}>
-              <div className={showCenteredComposer ? "w-full max-w-[800px]" : "mx-auto max-w-2xl"}>
-                <Composer
-                  spaceId={space.id}
-                  spaceSlug={space.slug}
-                  onNewEntry={handleNewEntry}
-                  onUpdateEntry={handleUpdateEntry}
-                  onReplaceEntry={handleReplaceEntry}
-                  onRemoveEntry={handleRemoveEntry}
-                  onUploadStateChange={handleComposerUploadStateChange}
-                  startTransfer={startTransfer}
-                  currentDeviceId={currentDeviceId}
-                  centered={showCenteredComposer}
-                />
-                {showCenteredComposer && (
-                  <div className={styles.hints}>
-                    <span className="inline-flex items-center gap-2">
-                      <ClipboardPaste size={14} aria-hidden />
-                      <span className={styles.desktopHint}>Drop files anywhere or paste from your clipboard</span>
-                      <span className={styles.touchHint}>Paste text, links or files</span>
-                    </span>
-                    <span className={styles.shortcut}>
-                      <kbd>{sendModifier}</kbd><kbd>Enter</kbd> to send
-                    </span>
-                  </div>
-                )}
-              </div>
+        <div ref={historyRef} className={styles.history} role="region" aria-label="Room messages" tabIndex={0}>
+          <div className="mx-auto flex min-h-full w-full max-w-screen-xl flex-none flex-col px-3 min-[360px]:px-4 sm:px-6 lg:px-10">
+            {(space.welcome_text || (!canPost && hasPosted)) && (
+              <section aria-label="Room information" className="mx-auto mt-6 w-full max-w-2xl space-y-2 rounded-xl border border-border bg-card px-4 py-3">
+                {space.welcome_text && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{space.welcome_text}</p>}
+                {!canPost && hasPosted && <p className="text-sm">Read-only room</p>}
+              </section>
+            )}
+            {!canPost && !hasPosted && (
+              <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
+                <div aria-hidden className="relative mb-6 aspect-[1.18] w-16"><PaperPlane /></div>
+                <h2 className="text-xl font-semibold tracking-tight">Read-only room</h2>
+                <p className="mt-2 max-w-[270px] text-sm leading-relaxed text-muted-foreground">
+                  You can read messages and download files here as they arrive.
+                </p>
+              </section>
+            )}
+            <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 py-8 empty:hidden">
+              <AnimatePresence initial={false} mode="popLayout">
+                {!showCenteredComposer && timeline.map((entry) => (
+                  <motion.div
+                    key={transferKey(entry) ?? entry.renderKey ?? entry.id}
+                    layout={reduceMotion ? false : "position"}
+                    initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: reduceMotion ? 0 : -6, scale: reduceMotion ? 1 : 0.98, pointerEvents: "none" }}
+                    transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    {entry.id === (firstUnseenEntryId || dividerId) && (
+                      <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
+                    )}
+                    <EntryCard
+                      canWrite={canPost}
+                      entry={entry}
+                      startTransfer={startTransfer}
+                      spaceSlug={space.slug}
+                      currentDeviceId={currentDeviceId || null}
+                      onDelete={handleRemoveEntry}
+                      onUpdate={handleUpdateEntry}
+                      onReplace={handleReplaceEntry}
+                      onNewEntry={handleNewEntry}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
-          )}
+
+            <div className={showCenteredComposer ? styles.center : canPost ? styles.dock : styles.readOnlyDock}>
+              {readingHistory && (
+                <button
+                  type="button"
+                  className={styles.jump}
+                  onClick={scrollToBottom}
+                  aria-label={newItemsCount
+                    ? `Jump to latest, ${newItemsCount} new ${newItemsCount === 1 ? "message" : "messages"}`
+                    : receiving ? "Jump to incoming upload" : "Jump to latest"}
+                >
+                  <ArrowDown size={20} aria-hidden />
+                  {newItemsCount > 0 ? (
+                    <span className={styles.count} aria-hidden>{newItemsCount > 99 ? "99+" : newItemsCount}</span>
+                  ) : receiving && <span className={styles.receiving} aria-hidden />}
+                </button>
+              )}
+              {canPost && (
+                <div className={showCenteredComposer ? "w-full max-w-[800px]" : "mx-auto max-w-2xl"}>
+                  <Composer
+                    spaceId={space.id}
+                    spaceSlug={space.slug}
+                    onNewEntry={handleNewEntry}
+                    onUpdateEntry={handleUpdateEntry}
+                    onReplaceEntry={handleReplaceEntry}
+                    onRemoveEntry={handleRemoveEntry}
+                    onUploadStateChange={handleComposerUploadStateChange}
+                    startTransfer={startTransfer}
+                    currentDeviceId={currentDeviceId}
+                    centered={showCenteredComposer}
+                  />
+                  {showCenteredComposer && (
+                    <div className={styles.hints}>
+                      <span className="inline-flex items-center gap-2">
+                        <ClipboardPaste size={14} aria-hidden />
+                        <span className={styles.desktopHint}>Drop files anywhere or paste from your clipboard</span>
+                        <span className={styles.touchHint}>Paste text, links or files</span>
+                      </span>
+                      <span className={styles.shortcut}>
+                        <kbd>{sendModifier}</kbd><kbd>Enter</kbd> to send
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </main>
-
-      {(newItemsCount > 0 || incomingSender) && (
-        <Button
-          onClick={scrollToBottom}
-          className="fixed left-[calc((100%+var(--rail))/2)] top-[76px] z-40 flex h-auto -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-md"
-        >
-          <ArrowDown className="h-3.5 w-3.5" />
-          {incomingSender ? `${displayNameForDevice(incomingSender)} is sending…` :
-            `${newItemsCount} new ${newItemsCount === 1 ? "item" : "items"}`}
-        </Button>
-      )}
 
       {/* Reusable Modals & Dialogs */}
       <SpaceModals
