@@ -46,7 +46,11 @@ try {
             sessionChecks: resources.filter(r => r.name.includes('/api/auth/get-session')).length };
         });
         const preview = page.locator('#sample-preview');
+        const trail = page.locator('section[aria-labelledby="share-title"] canvas');
         await page.waitForFunction(() => !!document.getElementById('sample-preview')?.style.transform);
+        await trail.waitFor({ state: 'visible' });
+        const origin = await trail.evaluate(el => el.style.transform);
+        assert.ok(origin);
         const start = await preview.evaluate(el => el.style.transform);
         await preview.scrollIntoViewIfNeeded();
         await page.waitForFunction(value => document.getElementById('sample-preview').style.transform !== value, start);
@@ -56,8 +60,20 @@ try {
           sampleBytes: performance.getEntriesByName(img.currentSrc).at(-1)?.encodedBodySize,
         }));
         assert.ok(sample.optimized && sample.sampleBytes > 0);
+        // The trail should stop after landing and resume on a reverse scroll,
+        // including when the frame loop has gone idle below the walkthrough.
+        await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+        await trail.waitFor({ state: 'hidden' });
+        await page.waitForSelector('[data-offscreen] [data-airframe]', { state: 'attached' });
+        await page.mouse.wheel(0, -100);
+        await page.waitForFunction(() => scrollY + innerHeight < document.documentElement.scrollHeight - 20);
+        await page.waitForFunction(() => !document.documentElement.classList.contains('lenis-smooth'));
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await trail.waitFor({ state: 'visible' });
+        assert.equal(await trail.evaluate(el => el.style.transform), origin);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.waitForFunction(() => document.getElementById('sample-preview').style.transform === '');
+        assert.ok(await trail.isHidden());
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ run, mobile, ...metrics, ...sample }));
       } finally {

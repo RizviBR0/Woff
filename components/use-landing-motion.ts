@@ -15,6 +15,7 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
   const flightOrigin = plane.parentElement;
   const pencilOrigin = pencil.parentElement;
   const trail = flightOrigin?.querySelector("svg");
+  const ink = flightOrigin?.querySelector("canvas");
   const intro = flightOrigin?.parentElement;
   const notebook = document.getElementById("join-room-section");
   const guide = document.getElementById("how-it-works");
@@ -22,16 +23,16 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
   const sample = document.getElementById("sample-transfer");
   const preview = document.getElementById("sample-preview");
   const steps = document.getElementById("transfer-steps");
-  if (!flightOrigin || !intro || !notebook || !pencilOrigin || !trail || !guide || !title || !sample || !preview || !steps) return;
+  if (!flightOrigin || !intro || !notebook || !pencilOrigin || !trail || !ink || !guide || !title || !sample || !preview || !steps) return;
 
   const desktop = window.matchMedia("(min-width: 761px)");
-  const wind = createPlaneWind(plane);
-  const trace = createFlightTrail(trail);
-  const lenis = new Lenis({ autoRaf: true, lerp: 0.12, anchors: true, stopInertiaOnNavigate: true });
+  const lenis = new Lenis({ lerp: 0.12, anchors: { onStart: wake }, stopInertiaOnNavigate: true });
+  const wind = createPlaneWind(plane, wake);
+  const trace = createFlightTrail(trail, ink);
 
   // Measure the static holders, never the moving objects. A step, font or
   // viewport change can shift both targets without any scroll input.
-  let draw = () => {};
+  let draw: (scroll: number) => void = () => {};
   let lastMarker: HTMLElement | null = null;
   const measure = () => {
     const marker = document.getElementById("current-step-number");
@@ -106,8 +107,8 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
     };
     const drawTrail = trace.measure(origin.width, poseAt);
 
-    draw = () => {
-      const p = Math.min(1, Math.max(0, (window.scrollY - start) / Math.max(1, end - start)));
+    draw = scroll => {
+      const p = Math.min(1, Math.max(0, (scroll - start) / Math.max(1, end - start)));
       if (lastProgress === p) return;
       pencil.toggleAttribute("data-landed", p === 1 && lastProgress === -1 && followStep);
       lastProgress = p;
@@ -139,33 +140,77 @@ function animateDesk(plane: HTMLElement, pencil: HTMLElement) {
       pencil.style.transform = `translate3d(${tipX}px, ${tipY}px, 0) rotate(${tilt}deg) scale(${scale})`;
       preview.style.transform = `translate3d(0, ${(1 - p) * 48}px, 0) rotate(${(p - 1) * 4}deg)`;
     };
-    draw();
   };
 
-  // Window resize, fonts and multiple observed holders can change together.
-  // Read the final positions once per frame without altering the flight path.
-  let measurement = 0;
-  const scheduleMeasurement = () => {
-    if (measurement) return;
-    measurement = requestAnimationFrame(() => {
-      measurement = 0;
+  // Use one clock so the ink and wing motion see the same scroll position
+  // as the plane. Do all layout reads before writing any transforms.
+  let frame = 0;
+  let smoothing = false;
+  let needsMeasure = true;
+  function wake() {
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+  function tick(now: number) {
+    if (lenis.isScrolling === "smooth") {
+      // Match Lenis' first wheel frame even after a long idle interval.
+      if (!smoothing) lenis.time = now - 1000 / 60;
+      lenis.raf(now);
+    }
+    smoothing = lenis.isScrolling === "smooth";
+    if (needsMeasure) {
+      needsMeasure = false;
       measure();
-    });
+    }
+    const scroll = lenis.scroll;
+    draw(scroll);
+    const turning = wind.tick(now, scroll);
+    const flowing = trace.paint(now);
+    frame = 0;
+    if (smoothing || turning || flowing) wake();
+  }
+
+  const scheduleMeasurement = () => {
+    needsMeasure = true;
+    wake();
   };
   const observer = new ResizeObserver(scheduleMeasurement);
   for (const element of [flightOrigin, intro, notebook, pencilOrigin, guide, title, sample, ...steps.children]) {
     observer.observe(element);
   }
-  window.addEventListener("resize", scheduleMeasurement);
-  lenis.on("scroll", () => draw());
-  measure();
+  // A phone's collapsing address bar only changes the viewport height.
+  // The mobile path uses document coordinates and observed element sizes.
+  let lastWidth = window.innerWidth;
+  let lastDensity = window.devicePixelRatio;
+  const resize = () => {
+    if (!desktop.matches && lastWidth === window.innerWidth && lastDensity === window.devicePixelRatio) return;
+    lastWidth = window.innerWidth;
+    lastDensity = window.devicePixelRatio;
+    scheduleMeasurement();
+  };
+  const visibility = new IntersectionObserver(([entry]) => {
+    plane.toggleAttribute("data-offscreen", !entry.isIntersecting);
+  }, { rootMargin: "160px" });
+  visibility.observe(plane);
+  // Lenis ignores the native event from its final wheel frame. A browser
+  // jump in that same frame can replace the event and leave its offset stale.
+  const syncJump = () => {
+    if (!lenis.isScrolling && lenis.actualScroll !== lenis.scroll) lenis.resize();
+  };
+  window.addEventListener("scroll", syncJump, { passive: true });
+  window.addEventListener("resize", resize);
+  lenis.on("virtual-scroll", wake);
+  lenis.on("scroll", wake);
+  wake();
 
   return () => {
     lenis.destroy();
     observer.disconnect();
-    cancelAnimationFrame(measurement);
-    window.removeEventListener("resize", scheduleMeasurement);
+    visibility.disconnect();
+    cancelAnimationFrame(frame);
+    window.removeEventListener("scroll", syncJump);
+    window.removeEventListener("resize", resize);
     wind.destroy();
+    plane.removeAttribute("data-offscreen");
     pencil.removeAttribute("data-landed");
     trace.destroy();
     for (const layer of [plane, pencil, preview]) layer.style.removeProperty("transform");

@@ -1,6 +1,6 @@
 // The path moves the whole plane. Wind turns the paper about its own creases,
 // independently of the path, so reversing a scroll doesn't reset the wings.
-export function createPlaneWind(plane: HTMLElement) {
+export function createPlaneWind(plane: HTMLElement, wake: () => void) {
   const frame = plane.querySelector<HTMLElement>("[data-airframe]")!;
   const wings = Array.from(frame.querySelectorAll<HTMLElement>("[data-wing]"), wing => {
     const tip = wing.lastElementChild as HTMLElement;
@@ -15,8 +15,9 @@ export function createPlaneWind(plane: HTMLElement) {
   let pointerX = Infinity;
   let pointerY = Infinity;
   let previousY = window.scrollY;
+  let scroll = previousY;
   let lastTime = 0;
-  let raf = 0;
+  let active = false;
   let wind = 0;
   let hover = 0;
   let steer = 0;
@@ -24,11 +25,11 @@ export function createPlaneWind(plane: HTMLElement) {
   let twist = 0;
   let speed = 0;
 
-  function tick(now: number) {
-    raf = 0;
+  function tick(now: number, scrollY: number) {
+    scroll = scrollY;
+    if (!active) return false;
     const dt = Math.min(1 / 30, Math.max(1 / 120, (now - lastTime) / 1000));
     lastTime = now;
-    const scroll = window.scrollY;
     const dx = (pointerX - centerX) / radius;
     const dy = (pointerY - centerY + scroll) / radius;
     const near = Math.max(0, Math.min(1, 1.65 - Math.hypot(dx, dy)));
@@ -62,18 +63,18 @@ export function createPlaneWind(plane: HTMLElement) {
       sheen.style.opacity = String(Math.max(0, (curl - 5) / 38));
     });
 
-    if (near || gust > .002 || Math.abs(twist) + Math.abs(speed) > .05) wake();
-  }
-
-  function wake() {
-    if (!raf) raf = requestAnimationFrame(tick);
+    active = near > 0 || gust > .002 || Math.abs(twist) + Math.abs(speed) > .05;
+    return active;
   }
 
   const move = (event: PointerEvent) => {
     if (!fine.matches || event.pointerType !== "mouse") return;
     pointerX = event.clientX;
     pointerY = event.clientY;
-    if (Math.abs(centerY - window.scrollY - pointerY) < radius * 2 && Math.abs(centerX - pointerX) < radius * 2) wake();
+    if (Math.abs(centerY - scroll - pointerY) < radius * 2 && Math.abs(centerX - pointerX) < radius * 2) {
+      active = true;
+      wake();
+    }
   };
 
   const leave = () => { pointerX = pointerY = Infinity; };
@@ -82,15 +83,15 @@ export function createPlaneWind(plane: HTMLElement) {
   window.addEventListener("blur", leave);
 
   return {
+    tick,
     position(x: number, y: number, width: number, angle: number) {
       centerX = x;
       centerY = y;
       radius = width * .75;
       bank = angle;
-      wake();
+      active = true;
     },
     destroy() {
-      cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);
       document.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);

@@ -34,6 +34,7 @@ export default function HeroSection() {
         <div className={styles.intro}>
           <div className={desk.flightPosition} aria-hidden="true">
             <FlightTrail />
+            <canvas className={desk.ink} hidden />
             <div className={desk.flight} ref={flight}>
               <PaperPlane />
             </div>

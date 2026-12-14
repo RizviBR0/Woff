@@ -24,6 +24,11 @@
   opacity: .92;
 }
 
+.ink {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
 .plane {
   position: absolute;
   inset: 0;
@@ -174,6 +179,7 @@
     to { stroke-dashoffset: calc(var(--offset, 0px) - 9px); }
   }
   .plane { animation: unfold 580ms var(--ease-out) backwards, float 5s 580ms ease-in-out infinite; }
+  .flight[data-offscreen] .plane { animation-play-state: paused; }
   @keyframes unfold {
     from { opacity: 0; transform: translate3d(-30%, 22%, 0) rotateY(-35deg) rotateZ(16deg); }
     to { transform: translate3d(-1%, 2%, 0) rotate(1deg); }
