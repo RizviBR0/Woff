@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pricing and Sharing Limits",
-  description: "Free temporary sharing and the $8/month Pro sender pilot. Compare file limits, availability, room organization, and guest access.",
+  description: "Share free or get jersey orders approved. Three orders free, then $8/month for 20 new orders.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -28,6 +28,7 @@ export default function PricingPage() {
       amount: "$0",
       unit: "No account required",
       items: [
+        "Free roster checker and three orders for review with a verified account",
         "Rooms and files available for 48 hours",
         "A random four-digit room code",
         "Text, files, images, rich notes, and drawings",
@@ -42,12 +43,15 @@ export default function PricingPage() {
       amount: `$${config.proPriceUsd}`,
       unit: "USD per month, plus applicable tax",
       items: [
+        "20 new orders per billing month with revisions included",
+        "Review links, approval records and Excel and PDF print sheets",
+        "Reuse artwork and sizes across team orders",
         "Set room deadlines or leave a room open",
         "Choose room names, URLs, and four-digit codes",
         "Add welcome instructions and share read-only rooms",
         "Save one room template for repeat handoffs",
         uploadLimit,
-        `${config.proOwnerBytes / GIB} GiB per sender, up to ${config.maxProRooms} active Pro rooms`,
+        `${config.proOwnerBytes / GIB} GiB per sender, up to ${config.maxProRooms} active Pro rooms and orders combined`,
       ],
       href: "/checkout",
       action: config.checkoutEnabled ? "Review Pro and continue" : "Explore Pro",
@@ -57,8 +61,12 @@ export default function PricingPage() {
   return (
     <PublicPageShell
       title="Plans and sharing limits"
-      description="Open a room for free. The Pro pilot gives senders more control over client deliveries. Recipients never need a subscription."
+      description="Share for free or get a team order approved before you print. Reviewers never need an account."
     >
+      <p className="mb-8 max-w-3xl leading-7">
+        <Link className={publicLinkClass} href="/pricing/proof">Check a team roster</Link> or try the first three orders free per verified shop account. Creating a review link counts once. Orders expire 30 days after the first send, including revisions. Ordinary free rooms still expire after 48 hours.
+      </p>
+      {config.checkoutEnabled && config.testPayments && <p className="mb-6">Checkout is in test mode. No real payments are taken.</p>}
       {!config.checkoutEnabled && (
         <p className="mb-8 max-w-3xl border-l-2 border-[#ff5a00] pl-4 text-sm leading-6 text-muted-foreground">
           <strong className="font-semibold text-foreground">Pro checkout is not open.</strong>{" "}

@@ -13,7 +13,7 @@ import styles from "./navbar.module.css";
 
 const links = [
   ["How it works", "/#how-it-works"],
-  ["For freelancers", "/for-freelancers"],
+  ["Order approvals", "/pricing/proof"],
   ["Pricing", "/pricing"],
   ["Blog", "/blog"],
   ["Help", "/help"],
@@ -80,7 +80,7 @@ export function Navbar() {
     <Link
       key={href}
       href={href}
-      aria-current={pathname === href || pathname.startsWith(href + "/") ? "page" : undefined}
+      aria-current={pathname === href || (href !== "/pricing" && pathname.startsWith(href + "/")) ? "page" : undefined}
       onClick={() => setOpen(false)}
       className={`${styles.link} flex items-center whitespace-nowrap border-b py-3 font-medium lg:border-0 lg:py-2`}
     >

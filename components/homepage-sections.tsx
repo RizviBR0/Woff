@@ -18,9 +18,9 @@ const guides = [
     href: "/blog/share-class-notes-online",
   },
   {
-    title: "Client handoffs",
-    text: "Deliver files with a project brief and a checklist for review.",
-    href: "/for-freelancers",
+    title: "Order approvals",
+    text: "Get the jersey design and team list approved before printing.",
+    href: "/pricing/proof",
   },
 ];
 

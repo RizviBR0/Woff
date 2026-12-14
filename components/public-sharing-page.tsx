@@ -52,7 +52,7 @@ export function PublicSharingPage({ workflow }: { workflow: PublicSharingWorkflo
       </div>
       <nav aria-label="Related tools" className="mt-12 flex flex-wrap gap-x-6 border-t pt-6">
         <Link href="/online-notepad" className={publicLinkClass}>Online notepad</Link>
-        <Link href="/for-freelancers" className={publicLinkClass}>Project handoffs</Link>
+        <Link href="/pricing/proof" className={publicLinkClass}>Order approvals</Link>
         <Link href="/pricing" className={publicLinkClass}>Plans and limits</Link>
       </nav>
     </PublicPageShell>

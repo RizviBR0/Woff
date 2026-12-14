@@ -22,6 +22,7 @@ export default function TermsPage() {
           title: "1. Acceptance of Terms",
           body: (
             <>
+              <p>Woff Proof orders are separate from sharing rooms. The first three trial orders per verified account are free. Pro includes 20 new orders each billing month. The first review link counts even if later deleted. Revisions for the same order and repeat exports are included until deletion or expiry, including after cancellation. Orders expire 30 days after initial submission. Save your own copies and verify the current version before printing. Anyone with a review link can respond. Reviewer names are self-reported, and previews may differ from production artwork.</p>
               <p>
                 By accessing and using Woff Space (the &quot;Service&quot;), you agree to be bound by these terms. If you do not agree to all terms, please do not use the website or its facilities.
               </p>

@@ -7,7 +7,7 @@ const groups = [
     title: "Woff",
     links: [
       ["How it works", "/#how-it-works"],
-      ["For freelancers", "/for-freelancers"],
+      ["Order approvals", "/pricing/proof"],
       ["Pricing", "/pricing"],
       ["Blog", "/blog"],
     ],

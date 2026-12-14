@@ -19,6 +19,11 @@ export default function PrivacyPage() {
     >
       <ArticleSections sections={[
         {
+          id: "proof",
+          title: "Order approvals",
+          body: <p>Checking a roster runs in your browser. Choosing to keep a draft for sign-in or checkout stores it in that tab. When you create a review link we store the design preview, roster, previous roster on revision, order details and any reviewer name, response and time. Anyone with the review link can see the order and respond while pending. Share privately and only submit information you are permitted to share. A separate print status link shows the order ID, version and status. Orders become unavailable after 30 days or earlier deletion. We schedule expired records for removal and keep account usage counts for plan limits.</p>,
+        },
+        {
           id: "sharing",
           title: "1. Sharing and Optional Accounts",
           body: (

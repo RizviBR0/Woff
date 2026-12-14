@@ -16,6 +16,7 @@ export function getLaunchConfig() {
   );
   return {
     accountsEnabled,
+    testPayments,
     emailDeliveryVerified,
     storageCapacityVerified,
     checkoutEnabled:

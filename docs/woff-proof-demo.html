@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Woff Proof · Northbank FC demo</title>
+<style>
+:root {
+  --ink:#182427; --muted:#536569; --line:#dce4e4; --brand:#ff5100;
+  --pitch:#07544e; --mint:#d7f4e7; --paper:#f7f9f9; --rust:#963d0f;
+  color:var(--ink); font:16px/1.45 Inter,"Segoe UI",Arial,sans-serif; background:var(--paper);
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #ec690c;outline-offset:3px}
+button{transition:background-color .17s ease-out, transform .14s ease-out}
+button:active:not(:disabled){transform:scale(.985)}
+h1,h2,h3{line-height:1.12;letter-spacing:-.04em;font-weight:680;text-wrap:balance}
+h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.056em}
+h2{font-size:21px} h3{font-size:18px}
+svg{display:block;flex-shrink:0}
+.top{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1100px,92%);margin:auto}
+.flex,.actions,.spread,.btn,.identity,.status,.quiet{display:flex;gap:10px;align-items:center}
+.spread{justify-content:space-between}
+.actions{flex-wrap:wrap}
+.top .wrap{min-height:76px}
+.identity{gap:16px;font-size:19px;letter-spacing:-.035em;font-weight:590}
+.identity img{width:88px}
+.identity span{padding-left:16px;border-left:1px solid #cad1d1}
+.note{font-size:14px;color:var(--muted)}
+.small{font-size:13px;color:var(--muted)}
+.btn,.quiet{justify-content:center;min-height:43px;font-size:14px;line-height:1.24;font-weight:625;letter-spacing:-.015em;border-radius:10px;padding:10px 16px;border:1px solid transparent}
+.btn{background:var(--ink);color:white}
+.btn:hover:not(:disabled){background:#324245}
+.btn.light,.quiet{background:#fff;color:var(--ink);border-color:#d6dfde}
+.quiet{background:transparent;border-color:transparent;padding:8px 10px;min-height:36px}
+.btn.light:hover:not(:disabled),.quiet:hover{background:#eef3f2}
+.btn.accent{background:var(--brand);color:#251706;border-color:#e74d06}
+.btn.accent:hover:not(:disabled){background:#ff7538}
+.btn.short{min-height:36px;font-size:13px;padding:8px 13px}
+.status{font-size:13px;font-weight:620;letter-spacing:-.01em;gap:7px;border-radius:7px;background:#e6eeef;color:#385054;padding:5px 9px;display:inline-flex}
+.status:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.status.warn,.warn{background:#fff0df;color:var(--rust)}
+.status.good,.good{background:#def5e9;color:#095b46}
+main{padding-bottom:106px}
+.title{padding:34px 0 25px;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.title h1{margin-bottom:10px}
+.title .meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.meta>span:first-child{font-size:15px;color:var(--muted)}
+.split{display:grid;grid-template-columns:minmax(0, .82fr) minmax(0,1.18fr);gap:24px;align-items:start}
+.panel,.art{background:#fff;border-radius:20px;border:1px solid var(--line);overflow:hidden}
+.panel>header,.art figcaption{padding:20px 23px}
+.panel>header p,.art figcaption p{margin-top:5px}
+.art{margin:0}
+.pitch{background:linear-gradient(146deg,#ebf4ef 0%,#d6e8e3 80%);position:relative;isolation:isolate}
+.pitch:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#578a7f4a .8px,transparent 1px);background-size:16px 16px;mask-image:linear-gradient(45deg,#000,transparent 46%,#000);z-index:-1}
+.shirt{width:100%;height:auto;max-height:358px;margin:auto}
+.viewlabel{display:flex;justify-content:space-between;padding:17px 21px 0;gap:8px;color:#36574e;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.select-player{display:flex;align-items:center;gap:14px;justify-content:center;padding:0 0 18px;font-size:15px;font-weight:630}
+.select-player button{border-radius:50%;padding:0;width:36px;height:36px;border:1px solid #b6d2c9;background:#ffffffc7}
+.select-player .player{min-width:110px;text-align:center;overflow-wrap:anywhere}
+.sizes{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;font-size:14px}
+.sizes span{color:var(--muted)}
+.sizes b{color:var(--ink);margin-left:4px;font-variant-numeric:tabular-nums}
+.sumhead{padding-bottom:13px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.alert{padding:16px 18px;border-radius:13px;font-size:14px;line-height:1.42;margin-bottom:15px;background:#e7f2f1}
+.alert h3{font-size:16px;margin-bottom:5px;letter-spacing:-.02em}
+.alert.warn{background:#fff0df}.alert.good{background:#def5e9}
+.alert span{overflow-wrap:anywhere}
+.reply{padding:12px 0 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.reply .btn{flex-shrink:0}
+.revision{background:#e1f5ee;border-radius:9px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+.revision p{margin-top:5px}
+.tile.changed{border:2px solid #127560}
+.tile.changed .caption{background:#e2f5ee}
+@media(min-width:721px) and (max-width:1020px){.reply{flex-direction:column;align-items:flex-start;gap:6px}}
+@media(max-width:410px){.reply{flex-wrap:wrap;gap:8px}}
+.table-head,.row{display:grid;grid-template-columns:32px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) 26px;align-items:center;gap:10px;padding:0 22px}
+.table-head{background:#f1f5f5;height:35px;font-size:13px;color:var(--muted);font-weight:600}
+.row{font-size:15px;border-top:1px solid #ecf0f0;min-height:42px;font-variant-numeric:tabular-nums;position:relative}
+.row > *{min-width:0;overflow-wrap:anywhere}
+.row .index{font-size:12px;color:var(--muted);padding-left:2px}
+.row.sel,.row:focus-within{background:#edfaf5;box-shadow:inset 3px 0 0 #118168}
+.row:hover{background:#f5faf8}
+.row input,.row select{width:100%;min-width:0;line-height:1;padding:4px 7px;height:32px;border:1px solid transparent;border-radius:6px;background:transparent}
+.row input:hover,.row select:hover{border-color:#b9c6c6}
+.row input:focus,.row select:focus{outline:2px solid var(--pitch);outline-offset:0;background:#fff}
+.row input:first-of-type,.readname{font-weight:650;letter-spacing:.02em}
+.row [aria-invalid=true]{background:#fff1e6;color:var(--rust);border-color:#f0ac7c}
+.row .quiet{padding:0;min-height:32px;color:#647475}
+.row .quiet:hover{color:var(--pitch);background:#dcece7}
+.row.sel .quiet{color:var(--pitch)}
+.table-head span:not(:first-child){padding-left:7px}
+.readname,.val{padding:4px 7px;overflow-wrap:anywhere}
+.demo-note{margin:23px 0 0;color:var(--muted);font-size:13px;text-align:center;text-wrap:balance}
+.review{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:24px;align-items:start}
+.lineup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{border:1px solid var(--line);background:#fff;padding:0;border-radius:13px;overflow:hidden;min-width:0}
+.tile:hover{border-color:var(--pitch)}
+.tile .shirt{padding:6px 8px 0;background:#e9f1ef;max-height:154px}
+.caption{display:block;font-size:13px;padding:9px 3px;overflow-wrap:anywhere;font-weight:620}
+.copy{padding:24px}
+.stack>*+*{margin-top:16px}
+.stuck{position:sticky;top:16px}
+.stack .btn{width:100%}
+label{display:block;font-size:14px;font-weight:620}
+label input,label textarea{box-sizing:border-box;display:block;width:100%;border:1px solid #b6c6c5;background:white;border-radius:8px;font-size:16px;line-height:1.4;padding:10px;margin-top:6px;font-weight:400}
+input[type=checkbox]{width:19px;height:19px;margin:2px 0 0;accent-color:var(--pitch);flex-shrink:0}
+label.check{display:flex;align-items:flex-start;gap:10px;font-weight:450}
+#stage dialog{padding:0;width:min(415px,91vw);border:0;border-radius:18px;box-shadow:0 20px 80px #0002;color:inherit}
+dialog::backdrop{background:#142f3380}
+dialog .pitch{padding:12px}
+dialog .shirt{max-height:45vh}
+dialog .close{position:absolute;top:13px;right:12px;border-radius:50%;padding:8px;background:#fffe}
+.wait{max-width:610px;margin:10vh auto 0;padding:36px}
+.wait .btn{width:auto}
+.sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.27fr);padding:32px;gap:40px}
+.sheet .shirt{height:270px;max-width:320px}
+.sheet table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
+.sheet td,.sheet th{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;overflow-wrap:anywhere}
+.sheet tr:first-child th{background:#eef3f2}
+.sheet td:nth-child(2){font-weight:650}
+.sheet th:first-child{width:24%}
+.sheet th:last-child{width:25%}
+.sheet .rowbreak td{border-top:2px solid #97afab}
+.stamp{padding:18px;border-left:4px solid var(--pitch);overflow-wrap:anywhere}
+@media(max-width:940px){
+  .wrap{width:94%}.split{grid-template-columns:37% minmax(0,1fr);gap:16px}
+  .row,.table-head{padding:0 12px;gap:5px;grid-template-columns:25px minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr) 21px}
+  .panel>header,.art figcaption{padding:16px}
+  .lineup{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .review{grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+  .sheet{padding:18px;gap:20px}
+}
+@media(max-width:720px){
+  .wrap{width:92%}.title{padding:24px 0 18px;gap:14px}
+  .title .meta{gap:7px}.meta>span:first-child{font-size:14px}
+  .title .actions{width:100%}.title .actions .btn{flex:1 1 auto}
+  .split,.review,.sheet{grid-template-columns:minmax(0,1fr);gap:16px}
+  .identity{gap:9px;font-size:16px}.identity span{padding-left:9px}.identity img{width:65px}
+  .top .wrap{min-height:58px}.top .small{font-size:12px}.top .quiet{font-size:13px;padding:6px}
+  .pitch .shirt{height:230px}.viewlabel{padding:12px 16px 0}
+  .select-player{padding-bottom:10px}.select-player .player{font-size:14px}
+  .alert{padding:13px 16px}.sizes{gap:5px 14px}.reply{padding:12px 0 4px}
+  .sumhead{padding:0;border:0;margin-bottom:7px}.sumhead h3{font-size:16px}
+  .row{min-height:45px}.row input,.row select{padding:3px 4px;font-size:16px;height:37px}
+  .row,.table-head{grid-template-columns:20px minmax(0,1.55fr) minmax(0,.87fr) minmax(0,.96fr) 24px;gap:4px;padding:0 9px}
+  .table-head span:not(:first-child){padding-left:3px}
+  .readname,.val{padding:4px}.table-head{font-size:12px}
+  .review .copy,.wait{padding:18px}.stuck{position:static}
+  .lineup{gap:6px}.caption{font-size:12px}.sheet .shirt{height:180px}
+}
+@media(max-width:385px){
+  .top .wrap .flex{gap:2px}.top .quiet svg{display:none}.top .small{font-size:11px}
+  .row,.table-head{grid-template-columns:15px minmax(0,1.5fr) minmax(0,.85fr) minmax(0,1fr) 20px;gap:2px;padding:0 6px}
+  .row .index{font-size:10px}.row .quiet svg{width:16px}
+  .lineup{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sheet td,.sheet th{font-size:13px;padding:7px 4px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+
+@media print{
+  @page{size:A4;margin:16mm}
+  :root{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .proto-picker,.top .flex,.title .actions,.demo-note,.no-print,dialog{display:none!important}
+  main{padding:0}.wrap{width:100%}.sheet{grid-template-columns:37% 1fr;gap:18px;padding:18px}
+  .sheet td,.sheet th{font-size:13px;padding:7px 4px}
+  .sheet .shirt{height:215px}.sheet tr{break-inside:avoid}
+  .title{padding:20px 0}.title h1{font-size:30px}
+  .top .wrap{min-height:48px}
+  body:has(.sheet) .top:after{content:"Demo order · Sample only"}
+  body:not(:has(.sheet)) main{display:none}
+  body:not(:has(.sheet)) .top:after{content:"Open the approved print sheet to print this sample order."}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap spread">
+    <div class="identity"><img alt="Woff" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzUiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAzNSAxMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4NCjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMF84NV83ODIpIj4NCjxwYXRoIGQ9Ik00LjM5MDE4IDkuMTQwNEMzLjc0Mjc4IDkuMTQwNCAzLjE2OTQ4IDkuMDExNyAyLjY3MDI4IDguNzU0M0MyLjE3ODg4IDguNDg5MSAxLjc5Mjc4IDguMTEwOCAxLjUxMTk4IDcuNjE5NEMxLjIzMTE4IDcuMTI4IDEuMDkwNzggNi41NDY5IDEuMDkwNzggNS44NzYxVjAuODFIMy4wMjEyOFY1Ljk0NjNDMy4wMjEyOCA2LjIyNzEgMy4wNzU4OCA2LjQ4MDYgMy4xODUwOCA2LjcwNjhDMy4yOTQyOCA2LjkzMyAzLjQ1MDI4IDcuMTEyNCAzLjY1MzA4IDcuMjQ1QzMuODYzNjggNy4zNzc2IDQuMTA5MzggNy40NDM5IDQuMzkwMTggNy40NDM5QzQuNjcwOTggNy40NDM5IDQuOTEyNzggNy4zNzc2IDUuMTE1NTggNy4yNDVDNS4zMTgzOCA3LjExMjQgNS40NzQzOCA2LjkzMyA1LjU4MzU4IDYuNzA2OEM1LjcwMDU4IDYuNDgwNiA1Ljc1OTA4IDYuMjI3MSA1Ljc1OTA4IDUuOTQ2M1YwLjgxSDcuNjg5NThWNS45NDYzQzcuNjg5NTggNi4yMjcxIDcuNzQ0MTggNi40ODA2IDcuODUzMzggNi43MDY4QzcuOTYyNTggNi45MzMgOC4xMTg1OCA3LjExMjQgOC4zMjEzOCA3LjI0NUM4LjUzMTk4IDcuMzc3NiA4Ljc3NzY4IDcuNDQzOSA5LjA1ODQ4IDcuNDQzOUM5LjMzOTI4IDcuNDQzOSA5LjU4MTA4IDcuMzc3NiA5Ljc4Mzg4IDcuMjQ1QzkuOTk0NDggNy4xMTI0IDEwLjE1NDQgNi45MzMgMTAuMjYzNiA2LjcwNjhDMTAuMzcyOCA2LjQ4MDYgMTAuNDI3NCA2LjIyNzEgMTAuNDI3NCA1Ljk0NjNWMC44MUgxMi4zNTc5VjUuODc2MUMxMi4zNTc5IDYuNTQ2OSAxMi4yMTc1IDcuMTI4IDExLjkzNjcgNy42MTk0QzExLjY1NTkgOC4xMTA4IDExLjI2NTkgOC40ODkxIDEwLjc2NjcgOC43NTQzQzEwLjI3NTMgOS4wMTE3IDkuNzA1ODggOS4xNDA0IDkuMDU4NDggOS4xNDA0QzguNzM4NjggOS4xNDA0IDguNDM0NDggOS4xMDE0IDguMTQ1ODggOS4wMjM0QzcuODY1MDggOC45NTMyIDcuNjAzNzggOC44NDQgNy4zNjE5OCA4LjY5NThDNy4xMjc5OCA4LjU0NzYgNi45MTM0OCA4LjM2ODIgNi43MTg0OCA4LjE1NzZDNi41MzEyOCA4LjM2ODIgNi4zMTY3OCA4LjU0NzYgNi4wNzQ5OCA4LjY5NThDNS44MzMxOCA4LjgzNjIgNS41NzE4OCA4Ljk0NTQgNS4yOTEwOCA5LjAyMzRDNS4wMTAyOCA5LjEwMTQgNC43MDk5OCA5LjE0MDQgNC4zOTAxOCA5LjE0MDRaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8cGF0aCBkPSJNMTcuNzkzMSA5LjE1NkMxNy4xMjExIDkuMTU2IDE2LjUxMzEgOS4wNDQgMTUuOTY5MSA4LjgyQzE1LjQyNTEgOC41OTYgMTQuOTU3MSA4LjI4NCAxNC41NjUxIDcuODg0QzE0LjE3MzEgNy40ODQgMTMuODY5MSA3LjAyIDEzLjY1MzEgNi40OTJDMTMuNDQ1MSA1Ljk2NCAxMy4zNDExIDUuMzk2IDEzLjM0MTEgNC43ODhDMTMuMzQxMSA0LjE4IDEzLjQ0NTEgMy42MTIgMTMuNjUzMSAzLjA4NEMxMy44NjkxIDIuNTU2IDE0LjE2OTEgMi4wOTYgMTQuNTUzMSAxLjcwNEMxNC45NDUxIDEuMzA0IDE1LjQxMzEgMC45OTU5OTkgMTUuOTU3MSAwLjc3OTk5OUMxNi41MDkxIDAuNTU1OTk5IDE3LjEyMTEgMC40NDM5OTkgMTcuNzkzMSAwLjQ0Mzk5OUMxOC40NTcxIDAuNDQzOTk5IDE5LjA2MTEgMC41NTU5OTkgMTkuNjA1MSAwLjc3OTk5OUMyMC4xNTcxIDAuOTk1OTk5IDIwLjYyNTEgMS4zMDQgMjEuMDA5MSAxLjcwNEMyMS40MDExIDIuMDk2IDIxLjcwNTEgMi41NiAyMS45MjExIDMuMDk2QzIyLjEzNzEgMy42MjQgMjIuMjQ1MSA0LjE4OCAyMi4yNDUxIDQuNzg4QzIyLjI0NTEgNS4zOTYgMjIuMTM3MSA1Ljk2NCAyMS45MjExIDYuNDkyQzIxLjcwNTEgNy4wMiAyMS40MDExIDcuNDg0IDIxLjAwOTEgNy44ODRDMjAuNjI1MSA4LjI4NCAyMC4xNTcxIDguNTk2IDE5LjYwNTEgOC44MkMxOS4wNjExIDkuMDQ0IDE4LjQ1NzEgOS4xNTYgMTcuNzkzMSA5LjE1NlpNMTcuNzkzMSA3LjQ0QzE4LjE0NTEgNy40NCAxOC40NjkxIDcuMzc2IDE4Ljc2NTEgNy4yNDhDMTkuMDY5MSA3LjExMiAxOS4zMjkxIDYuOTI0IDE5LjU0NTEgNi42ODRDMTkuNzYxMSA2LjQ0NCAxOS45MjkxIDYuMTY0IDIwLjA0OTEgNS44NDRDMjAuMTY5MSA1LjUxNiAyMC4yMjkxIDUuMTY0IDIwLjIyOTEgNC43ODhDMjAuMjI5MSA0LjQxMiAyMC4xNjkxIDQuMDY0IDIwLjA0OTEgMy43NDRDMTkuOTI5MSAzLjQyNCAxOS43NjExIDMuMTQ0IDE5LjU0NTEgMi45MDRDMTkuMzI5MSAyLjY2NCAxOS4wNjkxIDIuNDggMTguNzY1MSAyLjM1MkMxOC40NjkxIDIuMjE2IDE4LjE0NTEgMi4xNDggMTcuNzkzMSAyLjE0OEMxNy40MzMxIDIuMTQ4IDE3LjEwNTEgMi4yMTYgMTYuODA5MSAyLjM1MkMxNi41MTMxIDIuNDggMTYuMjUzMSAyLjY2NCAxNi4wMjkxIDIuOTA0QzE1LjgxMzEgMy4xNDQgMTUuNjQ1MSAzLjQyOCAxNS41MjUxIDMuNzU2QzE1LjQxMzEgNC4wNzYgMTUuMzU3MSA0LjQyIDE1LjM1NzEgNC43ODhDMTUuMzU3MSA1LjE2NCAxNS40MTMxIDUuNTE2IDE1LjUyNTEgNS44NDRDMTUuNjQ1MSA2LjE2NCAxNS44MTMxIDYuNDQ0IDE2LjAyOTEgNi42ODRDMTYuMjUzMSA2LjkyNCAxNi41MTMxIDcuMTEyIDE2LjgwOTEgNy4yNDhDMTcuMTA1MSA3LjM3NiAxNy40MzMxIDcuNDQgMTcuNzkzMSA3LjQ0WiIgZmlsbD0iI0ZGNEMwMCIvPg0KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yOC4yMjA2IDAuNTkwOTM5TDI4LjA5MTUgMC41ODg0MDNDMjguMTM0OSAwLjU4ODQwMyAyOC4xNzc5IDAuNTg5MjQ4IDI4LjIyMDYgMC41OTA5MzlaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTI4LjI1NjUgMC41OTE4NjJDMjguMjUyMyAwLjU5MTcyNCAyOC4yNDgxIDAuNTkxNjI2IDI4LjI0NCAwLjU5MTU3NlpNMjguMzI5NiAwLjU5NzE1MkMyOC4zMjM3IDAuNTk2NzEyIDI4LjMxNzggMC41OTYxMzMgMjguMzExOSAwLjU5NTU1NEMyOC4zMTc5IDAuNTk2MDY0IDI4LjMyNDcgMC41OTYzODggMjguMzI5NiAwLjU5NzE1MlpNMjguMjU2NSAwLjU5MTg2MkMyOC4yNTIzIDAuNTkxNzI0IDI4LjI0ODEgMC41OTE2MjYgMjguMjQ0IDAuNTkxNTc2QzI4LjI0MDQgMC41OTE1MzQgMjguMjM2OSAwLjU5MTM5OSAyOC4yMzM0IDAuNTkxMjY0TTI4LjIyMDYgMC41OTA5MzlDMjguMjI0MiAwLjU5MTA4MiAyOC4yMjk4IDAuNTkxMTk2IDI4LjIzMzQgMC41OTEyNjRaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTI4LjIyMDYgMC41OTA5MzlDMjguMTc3OSAwLjU4OTI0OCAyOC4xMzQ5IDAuNTg4NDAzIDI4LjA5MTUgMC41ODg0MDNDMjguMTA2IDAuNTg4NDAzIDI4LjEyMDQgMC41ODgyMTQgMjguMTM0OSAwLjU4ODAyNkMyOC4xNTUzIDAuNTg3NzU4IDI4LjE3NTcgMC41ODg3NzggMjguMTk2IDAuNTg5Nzk0TDI4LjIyMDYgMC41OTA5MzlaTTI4LjMxMTkgMC41OTU1NTRDMjguMzA0NSAwLjU5NDgzMSAyOC4zMDA3IDAuNTk0MzQ2IDI4LjI5MzMgMC41OTM4OUMyOC4zMDA1IDAuNTk0NTYxIDI4LjMwNTcgMC41OTQ5ODYgMjguMzExOSAwLjU5NTU1NFpNMjguMjQ0IDAuNTkxNTc2QzI4LjI0MDQgMC41OTE1MzQgMjguMjM2OSAwLjU5MTM5OSAyOC4yMzM0IDAuNTkxMjY0QzI4LjIyOTggMC41OTExOTYgMjguMjI0MiAwLjU5MTA4MiAyOC4yMjA2IDAuNTkwOTM5QzI4LjIyODQgMC41OTEyNDkgMjguMjM2MiAwLjU5MTQxMiAyOC4yNDQgMC41OTE1NzZaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTMzLjU5NTMgMC41ODgwMTRMMzMuNTUxOCAwLjU4ODM5M0MzMy41NjYzIDAuNTg4MzkzIDMzLjU4MDkgMC41ODgyMDIgMzMuNTk1MyAwLjU4ODAxNFpNMzMuNjgwOSAwLjU4ODM5M0MzMy42NTI2IDAuNTg3Mjc0IDMzLjYyMzggMC41ODc2NDcgMzMuNTk1MyAwLjU4ODAxNFoiIGZpbGw9IiMyNzI3MjciLz4NCjxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgY2xpcC1ydWxlPSJldmVub2RkIiBkPSJNMzMuNTUxOCAwLjU4ODM5M0MzMy41NjYzIDAuNTg4MzkzIDMzLjU4MDkgMC41ODgyMDIgMzMuNTk1MyAwLjU4ODAxNEwzMy41NTE4IDAuNTg4MzkzWiIgZmlsbD0iIzI3MjcyNyIvPg0KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yOC4zMjk2IDAuNTk3MTUyQzI4LjMyNDcgMC41OTYzODggMjguMzE3OSAwLjU5NjA2NCAyOC4zMTE5IDAuNTk1NTU0QzI4LjMwNTcgMC41OTQ5NDcgMjguMjk5NSAwLjU5NDMzOSAyOC4yOTMzIDAuNTkzODlNMjguMjQ0IDAuNTkxNTc2QzI4LjI0MDQgMC41OTE1MzQgMjguMjM2OSAwLjU5MTM5OSAyOC4yMzM0IDAuNTkxMjY0Wk0yOC4yMjA2IDAuNTkwOTM5QzI4LjIyNDIgMC41OTEwODIgMjguMjI5OCAwLjU5MTE5NiAyOC4yMzM0IDAuNTkxMjY0Wk0yOC4zMTE5IDAuNTk1NTU0QzI4LjMwNTcgMC41OTQ5NDcgMjguMjk5NSAwLjU5NDMzOSAyOC4yOTMzIDAuNTkzODlaTTI4LjMyOTYgMC41OTcxNTJDMjguMzIzNyAwLjU5NjcxMiAyOC4zMTc4IDAuNTk2MTMzIDI4LjMxMTkgMC41OTU1NTRaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTI4LjI5MzMgMC41OTM4OUwyOC4zMTE5IDAuNTk1NTU0QzI4LjMxNjMgMC41OTU5ODQgMjguMzI1MiAwLjU5NjgyMSAyOC4zMjk2IDAuNTk3MTUyTDI4LjMxMTkgMC41OTU1NTRDMjguMzA0NSAwLjU5NDgzMSAyOC4zMDA3IDAuNTk0MzQ2IDI4LjI5MzMgMC41OTM4OVpNMjguMjQ0IDAuNTkxNTc2TDI4LjIzMzQgMC41OTEyNjRDMjguMjM2OSAwLjU5MTM5OSAyOC4yNDA0IDAuNTkxNTM0IDI4LjI0NCAwLjU5MTU3NlpNMjguMjIwNiAwLjU5MDkzOUwyOC4yMzM0IDAuNTkxMjY0QzI4LjIyOTggMC41OTExOTYgMjguMjI0MiAwLjU5MTA4MiAyOC4yMjA2IDAuNTkwOTM5WiIgZmlsbD0iIzI3MjcyNyIvPg0KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yOC4yMjA2IDAuNTkwOTM5QzI4LjIyODQgMC41OTEyNDkgMjguMjM2MiAwLjU5MTQxMiAyOC4yNDQgMC41OTE1NzZMMjguMjIwNiAwLjU5MDkzOVpNMjguMjkzMyAwLjU5Mzg5QzI4LjMwMDUgMC41OTQ1NjEgMjguMzA1NyAwLjU5NDk4NiAyOC4zMTE5IDAuNTk1NTU0QzI4LjMxNzggMC41OTYxMzMgMjguMzIzNyAwLjU5NjcxMiAyOC4zMjk2IDAuNTk3MTUyTDI4LjMxMTkgMC41OTU1NTRMMjguMjkzMyAwLjU5Mzg5WiIgZmlsbD0iIzI3MjcyNyIvPg0KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yOC4zMjk2IDAuNTk3MTUyQzI4LjMyMzcgMC41OTY3MTIgMjguMzE3OCAwLjU5NjEzMyAyOC4zMTE5IDAuNTk1NTU0QzI4LjMxNjMgMC41OTU5ODQgMjguMzI1MiAwLjU5NjgyMSAyOC4zMjk2IDAuNTk3MTUyWiIgZmlsbD0iIzI3MjcyNyIvPg0KPHBhdGggZD0iTTI4LjIyMDYgMC41OTA5MzlMMjguMDkxNSAwLjU4ODQwM0gyNS43OTk1QzI1LjMwOTkgMC41ODg0MDMgMjQuODY1MiAwLjY5ODU1NyAyNC40NjU0IDAuOTE4ODY1QzI0LjA3MzcgMS4xMzEzIDIzLjc1OTYgMS40MjI0MyAyMy41MjMgMS43OTIyM0MyMy4yOTQ1IDIuMTYyMDMgMjMuMTgwMyAyLjU3NTExIDIzLjE4MDMgMy4wMzE0NlY4Ljg0OTk1SDI1LjIzNjVWNS44ODc2SDI3LjIyNThDMjcuNjI1NyA1Ljg4NzYgMjguMDA1MiA2LjI2MDY2IDI4LjAwNTIgNi40MDMyNFY0Ljc2MjczQzI4LjAwNTIgNC42MDI3MSAyNy42MTcyIDQuMjQ3MDkgMjcuMjI1OCA0LjI0NzA5SDI1LjIzNjVWMy4wNTUwN0MyNS4yMzY1IDIuODI2ODkgMjUuMzE0IDIuNjM0MTIgMjUuNDY5IDIuNDc2NzZDMjUuNjMyMiAyLjMxOTM5IDI1LjgyOCAyLjI0MDcxIDI2LjA1NjUgMi4yNDA3MUwyNy44MzU3IDIuMjQwNzJDMjguMDY1IDIuMjQxNjggMjguMjYxNyAyLjMyMDM2IDI4LjQyNTcgMi40NzY3NkMyOC41NzQyIDIuNjI1NzkgMjguNjM0NiAyLjgwNjU5IDI4LjY0MDYgMy4wMTkxNEMyOC42NDEgMy4wMzEwMSAyOC42NDExIDMuMDQyOTkgMjguNjQxMSAzLjA1NTA3TDI4LjY0MDYgOC44NDk5NEgzMC42OTY4VjUuODg3NTlIMzIuNjg2MUMzMy4wODYgNS44ODc1OSAzMy40NjU2IDYuMjYwNjUgMzMuNDY1NiA2LjQwMzIzVjQuNzYyNzJDMzMuNDY1NiA0LjYwMjcgMzMuMDc3NSA0LjI0NzA4IDMyLjY4NjEgNC4yNDcwOEgzMC42OTY4TDMwLjY5NjIgMy4wNTUwN0MzMC42OTYyIDIuODI2ODkgMzAuNzc0MyAyLjYzNDExIDMwLjkyOTMgMi40NzY3NUMzMS4wOTI1IDIuMzE5MzggMzEuMjg4MyAyLjI0MDcgMzEuNTE2OCAyLjI0MDdIMzMuMjkxOEMzMy43NDk1IDIuMjYzODYgMzQuMDIwMiAyLjMyNzg3IDM0LjM2MzcgMi41NjU0NUMzNC40MzcxIDIuNjE2MjIgMzQuNTQxIDIuNTY2IDM0LjU0MSAyLjQ3Njc1VjEuMjk3NTlDMzQuNTQxIDEuMTQyNjYgMzQuNDg5MiAwLjk4OTAyNSAzNC4zNzYyIDAuODgzMDEzQzM0LjIyMTcgMC43MzgwNTQgMzQuMDMwOSAwLjYxNTEyNSAzMy43ODk5IDAuNTk3MTQyQzMzLjc1MzggMC41OTE0NDYgMzMuNzE3MyAwLjU4ODM5MyAzMy42ODA5IDAuNTg4MzkzQzMzLjY1MjYgMC41ODcyNzQgMzMuNjIzOCAwLjU4NzY0NyAzMy41OTUzIDAuNTg4MDE0QzMzLjU4MDkgMC41ODgyMDIgMzMuNTY2MyAwLjU4ODM5MyAzMy41NTE4IDAuNTg4MzkzSDMxLjI1OThDMzEuMjMxMSAwLjU4ODM5MyAzMS4yMDI2IDAuNTg4NzcxIDMxLjE3NDEgMC41ODk1MjlDMzEuMTQ4NSAwLjU5MDIxMyAzMS4xMjI5IDAuNTkxMjA3IDMxLjA5NzUgMC41OTI1MDlDMzEuMDA3OCAwLjU5NzEwOCAzMC45MTk3IDAuNjA1NTU4IDMwLjgzMzIgMC42MTc4NjFDMzAuNTA4NiAwLjY2NDAwMyAzMC4yMDYxIDAuNzY0MzM0IDI5LjkyNTcgMC45MTg4NTVDMjkuODQxOCAwLjk2NDM2OCAyOS43NjE0IDEuMDEzNDkgMjkuNjg0NyAxLjA2NjIzQzI5LjYwNyAxLjAxMzUgMjkuNTI1NyAwLjk2NDM3NSAyOS40NDA5IDAuOTE4ODY1QzI5LjEwMjMgMC43MzQ0MzQgMjguNzMxOCAwLjYyNzUzOSAyOC4zMjk2IDAuNTk3MTUyQzI4LjMyMzcgMC41OTY3MTIgMjguMzE3OCAwLjU5NjEzMyAyOC4zMTE5IDAuNTk1NTU0QzI4LjMwNTcgMC41OTQ5NDcgMjguMjk5NSAwLjU5NDMzOSAyOC4yOTMzIDAuNTkzODlDMjguMjgwMyAwLjU5MjY2IDI4LjI3MDQgMC41OTIyMDcgMjguMjU2NSAwLjU5MTg2MkwyOC4yNDQgMC41OTE1NzZDMjguMjM2MiAwLjU5MTQxMiAyOC4yMjg0IDAuNTkxMjQ5IDI4LjIyMDYgMC41OTA5MzlaIiBmaWxsPSIjMjcyNzI3Ii8+DQo8L2c+DQo8ZGVmcz4NCjxjbGlwUGF0aCBpZD0iY2xpcDBfODVfNzgyIj4NCjxyZWN0IHdpZHRoPSIzNSIgaGVpZ2h0PSIxMCIgZmlsbD0id2hpdGUiLz4NCjwvY2xpcFBhdGg+DQo8L2RlZnM+DQo8L3N2Zz4NCg=="><span>Proof</span></div>
+    <div class="flex"><span class="small">Offline demo</span><button type="button" id="reset" class="quiet"><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .7 8"/></svg>Reset</button></div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="stage"></div>
+  <p class="demo-note">Fictional order. All roles run on this device. Nothing is sent, and refreshing clears your edits.</p>
+</main>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Shop</button>
+  <button class="proto-picker-item">Captain</button>
+  <button class="proto-picker-item">Print</button>
+</nav>
+<script>
+
+
+const $ = selector => document.querySelector(selector)
+const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const sizes = ['XS','S','M','L','XL','XXL']
+const sample = [
+  ['TANVIR','07','M'], ['NILA','04',''], ['JOY','11','L'], ['RAFI','11','M'],
+  ['SAAD','09','L'], ['ISHA','10','S'], ['ZARA','02','M'], ['AKIB','18','XL'],
+  ['NEEL','03','L'], ['ARIF','21','M'], ['RUMI','05','S'], ['KABIR','12','L']
+]
+const job = 'Northbank FC #1042', design = 'River stripe · Home jersey'
+let state, selected, version, rows, snapshot, previous, decision, feedback, suggested
+function reset(){
+  state = 'draft'; version = 1; selected = 0; snapshot = previous = decision = null; feedback = ''; suggested = true
+  rows = sample.map(([name,number,size]) => ({name, number, size}))
+}
+reset()
+const paths = {
+  arrow:'M4 12h16m-7-7 7 7-7 7', left:'m14 6-6 6 6 6', right:'m10 6 6 6-6 6',
+  close:'M6 6l12 12M18 6 6 18', check:'m4 12 5 5L20 6',
+  eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  down:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4', edit:'m14 5 5 5M4 20l5-1L21 7l-4-4L5 15Z',
+  print:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z'
+}
+const icon = key => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" aria-hidden="true"><path d="${paths[key]}"/></svg>`
+const act = (id,label,kind='',sym='') => `<button type="button" class="btn ${kind}" data-act="${id}">${label}${sym?icon(sym):''}</button>`
+
+// Each jersey has local gradient and clip IDs so multiple prints can be compared at once.
+function jersey({name, number}, id) {
+  const outline = "M147 37 Q190 51 233 37 L285 54 Q300 58 308 72 L356 157 Q337 181 294 190 L276 158 Q270 208 275 263 L281 358 Q193 376 99 358 L105 263 Q110 208 104 158 L86 190 Q43 181 24 157 L72 72 Q80 58 95 54Z"
+  const digits = number || '–'
+  const printName = name.trim() || '—'
+  return `<svg class="shirt" viewBox="0 0 380 396" role="img" aria-label="${esc(printName)} number ${esc(digits)}">
+  <defs>
+    <clipPath id="cut${id}"><path d="${outline}"/></clipPath>
+    <linearGradient id="knit${id}" x2=".18" y2="1">
+      <stop stop-color="#0a514e"/><stop offset=".45" stop-color="#07363f"/><stop offset="1" stop-color="#051f2a"/>
+    </linearGradient>
+    <linearGradient id="fold${id}">
+      <stop stop-color="#010f18" stop-opacity=".2"/><stop offset=".12" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset=".24" stop-color="#001018" stop-opacity=".44"/><stop offset=".32" stop-color="#fff" stop-opacity=".06"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity=".02"/><stop offset=".68" stop-color="#00121b" stop-opacity=".1"/>
+      <stop offset=".75" stop-color="#00121b" stop-opacity=".49"/><stop offset=".9" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-opacity=".18"/>
+    </linearGradient>
+    <pattern id="texture${id}" width="3.5" height="4" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="2" fill="#b5ffe9" opacity=".18" r=".6"/>
+    </pattern>
+    <filter id="soft${id}" x="-20%" width="140%" y="-10%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <path d="${outline}" fill="#102c28" opacity=".26" transform="translate(1 10)" filter="url(#soft${id})"/>
+  <g clip-path="url(#cut${id})">
+    <path d="${outline}" fill="url(#knit${id})"/>
+    <g fill="none" stroke="#0d675e" stroke-width="19">
+    ${[-3,-2,-1,0,1,2,3].map(i=>`<path d="M${190+i*27} 39 Q${190+i*25} 190 ${190+i*27} 370"/>`).join('')}
+    </g>
+    <path d="M80 55Q88 138 23 319M300 55Q292 138 357 319" fill="none" stroke="#071e2a" stroke-width="76"/>
+    <path d="M82 61Q111 119 106 180L99 354M298 61Q269 119 274 180L281 354" fill="none" stroke="#8dd8c3" stroke-width="2"/>
+    <path d="M81 58 150 34M299 58 230 34" stroke="#fcf5d6" stroke-width="10"/>
+    <path d="M81 65 150 41M299 65 230 41" stroke="#ff743c" stroke-width="3"/>
+    <path d="M12 141Q51 177 94 181M286 181Q329 177 368 141" fill="none" stroke="#f8f1d3" stroke-width="11"/>
+    <path d="M12 132Q51 168 94 172M286 172Q329 168 368 132" fill="none" stroke="#ff7737" stroke-width="3"/>
+    <path d="M90 348Q189 368 290 348" stroke="#c2ffdc" opacity=".48" fill="none" stroke-dasharray="2 2"/>
+    <path d="M96 346 Q112 316 119 276L106 325M282 294Q259 248 261 211L288 302M100 174L130 228 106 156M293 96L278 153 287 144" opacity=".26" fill="#021720"/>
+    <path d="${outline}" fill="url(#fold${id})"/>
+    <path d="${outline}" fill="url(#texture${id})"/>
+    <path d="M143 30Q190 75 237 30" fill="#10303a" stroke="#ff783c" stroke-width="14"/>
+    <path d="M143 28Q190 73 237 28" fill="none" stroke="#fff3d5" stroke-width="11"/>
+    <g text-anchor="middle" fill="#fff4d6">
+      <text x="190" y="109" font-family="Bahnschrift, Arial, sans-serif" font-weight="800" font-size="26" letter-spacing="2" textLength="${Math.min(142,Math.max(21,Array.from(printName).length*18))}" lengthAdjust="spacingAndGlyphs">${esc(printName)}</text>
+      <text x="190" y="262" font-family="Impact, Bahnschrift, Arial, sans-serif" font-weight="400" font-size="164" letter-spacing="5" textLength="${Math.min(145,digits.length*66)}" lengthAdjust="spacingAndGlyphs" stroke="#052e33" stroke-width="5" paint-order="stroke">${esc(digits)}</text>
+      <path d="M174 311q8-7 16 0t16 0m-32 6q8-7 16 0t16 0" fill="none" stroke="#ff783c" stroke-width="3"/>
+      <text x="190" y="334" font-family="Arial,sans-serif" font-size="8" letter-spacing="2" font-weight="800">NORTHBANK</text>
+    </g>
+  </g>
+  </svg>`
+}
+
+function issues(){
+  const counts = new Map()
+  for (const {number} of rows) counts.set(number,(counts.get(number)||0)+1)
+  const flags = rows.map(({name,number,size}) => ({
+    name:!name.trim(), number:!/^\d{1,3}$/.test(number) || counts.get(number)>1, size:!sizes.includes(size)
+  }))
+  const what = []
+  if(flags.some(r=>r.name)) what.push('Fill in every name')
+  if(rows.some(r=>!/^\d{1,3}$/.test(r.number))) what.push('Use 1–3 digits per number')
+  const matches = [...counts].filter(([n,c])=>n && c>1).map(([n])=>n)
+  if (matches.length) what.push('Repeated '+(matches.length===1?'number ':'numbers ')+matches.join(', '))
+  const missing = flags.filter(r=>r.size).length
+  if (missing) what.push(`${missing} missing ${missing===1?'size':'sizes'}`)
+  return {flags,what}
+}
+function totals(list){
+  return `<div class="sizes">${sizes.map(s=>{
+    const n = list.filter(r=>r.size===s).length
+    return n?`<span>${s} <b>${n}</b></span>`:''
+  }).join('')}</div>`
+}
+function header(title,controls,sub=''){
+  const [label,cls] = {draft:['Draft',''],sent:['Awaiting review',''],changes:['Changes requested','warn'],approved:['Approved','good']}[state]
+  return `<div class="spread title">
+    <div><h1>${title}</h1><div class="meta"><span>${sub||'Order #1042'} &nbsp; / &nbsp; Version ${version}</span><span class="status ${cls}">${label}</span></div></div>
+    <div class="actions">${controls}</div></div>`
+}
+function summary(){
+  const {what} = issues()
+  if(state==='draft' && feedback) return `<div class="alert warn"><h3>Captain’s requested change</h3><span>${esc(feedback)}</span>${what.length?'<p>'+esc(what.join(' · '))+'</p>':''}</div>`
+  if(state==='draft' && what.length) return `<div class="alert warn"><h3>Check the roster</h3><span>${esc(what.join(' · '))}</span>
+    ${suggested?`<aside class="reply"><p>“Nila wears M. Give Rafi 17 and keep Joy at 11.”</p>
+        ${act('apply','Use captain’s reply','light short','check')}</aside>`:''}</div>`
+  if(state==='draft') return `<div class="alert good"><h3>Ready for the captain</h3>All ${rows.length} shirts have sizes and unique numbers. Send the design and list together.</div>`
+  if(state==='changes') return `<div class="alert warn"><h3>Message from the captain</h3><span>${esc(feedback)}</span></div>`
+  if(state==='sent') return `<div class="alert"><h3>Waiting for approval</h3>Open the captain’s view to approve or request a change. Editing this order cancels this review.</div>`
+  return `<div class="alert good"><h3>Ready to print</h3><span>${esc(decision.by)} approved version ${version}. Editing the order will put printing on hold.</span></div>`
+}
+function preview(){
+  const row = rows[selected]
+  return `<div class="pitch">
+    <div class="viewlabel"><span>Back print</span><span>${selected+1} / ${rows.length}</span></div>
+    ${jersey(row,'hero')}
+    <div class="select-player">
+      <button class="quiet" data-act="prev" aria-label="Previous shirt">${icon('left')}</button>
+      <span class="player">${esc(row.name||'—')} · ${row.size||'?'}</span>
+      <button class="quiet" data-act="next" aria-label="Next shirt">${icon('right')}</button>
+    </div>
+  </div>`
+}
+function controls(){
+  if(state==='draft') return `<button class="btn accent" data-act="send" ${issues().what.length?'disabled':''}>Send for review ${icon('arrow')}</button>`
+  return act('revise','Revise order','light','edit') + (state==='approved'?act('sheet','Print sheet','accent','arrow'):act('review','Captain’s view','','arrow'))
+}
+function shop(){
+  const {flags} = issues()
+  const field=(i,key,label)=>`aria-label="Shirt ${i+1} ${label}" data-row="${i}" data-key="${key}" aria-invalid="${flags[i][key]}"`
+  const line=(r,i)=>`<div class="row ${i===selected?'sel':''}" data-index="${i}">
+    <span class="index">${String(i+1).padStart(2,'0')}</span>
+    ${state==='draft'?`
+    <input ${field(i,'name','name')} maxlength="16" value="${esc(r.name)}" spellcheck="false" autocomplete="off" placeholder="Name">
+    <input ${field(i,'number','number')} maxlength="3" inputmode="numeric" value="${esc(r.number)}" autocomplete="off" placeholder="No.">
+    <select ${field(i,'size','size')}>${['',...sizes].map(s=>`<option value="${s}" ${r.size===s?'selected':''}>${s||'Size'}</option>`).join('')}</select>`
+    :`<span class="readname">${esc(r.name)}</span><span class="val">${esc(r.number)}</span><span class="val">${r.size}</span>`}
+    <button class="quiet" data-act="enlarge" data-id="${i}" aria-label="Enlarge shirt ${i+1}">${icon('eye')}</button>
+  </div>`
+  return `${header('Northbank FC',controls())}
+  <div class="split">
+    <div>
+      <div id="summary" role="status">${summary()}</div>
+      <figure class="art">
+        <div id="preview">${preview()}</div>
+        <figcaption>
+          <div class="spread sumhead"><h3>Home jersey</h3><span class="note">${rows.length} shirts</span></div>
+          <div id="totals">${totals(rows)}</div>
+        </figcaption>
+      </figure>
+    </div>
+    <section class="panel">
+      <header class="spread"><div><h2>Team roster</h2><p class="note">${state==='draft'?'Edit a row to preview its shirt. Keep any leading zeros.':'These details are locked for this version.'}</p></div></header>
+      <div class="table-head" aria-hidden="true"><span>#</span><span>Name</span><span>Number</span><span>Size</span></div>
+      ${rows.map(line).join('')}
+    </section>
+  </div>
+  <dialog aria-label="Shirt preview"></dialog>`
+}
+function hold(title,copy,target,label){
+  return `${header('Northbank FC','')}<section class="panel wait stack">
+    <h2>${title}</h2><p class="note">${copy}</p>${act(target,label,'','arrow')}</section>`
+}
+function captain(){
+  if(state==='draft') return hold('The shop is preparing your proof','In the shop view, complete the roster and send it for review. You can then check all twelve shirts here.','shop','Return to the shop')
+  const changes = snapshot.map((r,i)=>{
+    if(!previous) return ''
+    const old = previous[i]
+    const diff = ['name','number','size'].filter(k=>old[k]!==r[k]).map(k=>`${k} ${esc(old[k])} → ${esc(r[k])}`)
+    return diff.length?`<p><strong>${esc(r.name)}</strong> · ${diff.join(', ')}</p>`:''
+  })
+  const changeList = changes.filter(Boolean).join('')
+  const cards = snapshot.map((r,i)=>`<button class="tile ${changes[i]?'changed':''}" data-act="enlarge" data-id="${i}" aria-label="Enlarge shirt ${i+1} for ${esc(r.name)}">
+    ${jersey(r,'p'+i)}<span class="caption">${esc(r.name)} · ${esc(r.number)} · ${r.size}</span></button>`).join('')
+  let side
+  if(state==='changes') side = `<h2>Changes requested</h2><p class="note">Production stays on hold until the shop sends a revised order and you approve it.</p>
+    ${summary()}${act('shop','Go to shop view','','arrow')}`
+  else if(state==='approved') side = `<h2>Order approved</h2>${summary()}${act('sheet','View print sheet','accent','arrow')}${act('shop','Back to the shop','light')}`
+  else side = `<h2>Check all ${snapshot.length} shirts</h2>
+    ${previous?`<div class="revision"><strong>Since version ${version-1}</strong>${changeList||'<p>No changes to the list.</p>'}</div>`:''}
+    <p class="note">Open a shirt to enlarge it. Check the design, spelling, number and size for each player.</p>
+    ${totals(snapshot)}
+    <form class="stack" id="approval">
+      <label>Name on the approval<input name="by" value="Sami Noor" required maxlength="32" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" required>I checked the artwork and all ${snapshot.length} rows for version ${version}.</label>
+      <button class="btn accent" type="submit">Approve version ${version} ${icon('check')}</button>
+      ${act('request','Request changes','light')}
+    </form>
+    <p class="small">This sample uses a fictional captain. No sign-in needed.</p>`
+  return `${header('Review your jerseys','','Northbank FC · #1042')}
+    <div class="review"><div class="lineup">${cards}</div><aside class="panel copy stack stuck">${side}</aside></div>
+    <dialog aria-label="Review details"></dialog>`
+}
+function bySize(){
+  return [...snapshot].sort((a,b)=>sizes.indexOf(a.size)-sizes.indexOf(b.size))
+}
+function sheet(){
+  if(state!=='approved') return hold('Printing is on hold',state==='sent'?`The captain needs to approve version ${version} before the shop can download the roster.`:'The shop needs to finish the roster and send it to the captain for approval. Earlier exports must be set aside.',state==='sent'?'review':'shop',state==='sent'?'Review as captain':'Return to the shop')
+  return `${header('Production sheet',act('print','Print / PDF','light','print')+act('download','Download Excel','accent','down'),'Northbank FC · #1042')}
+    <section class="panel sheet">
+      <div class="stack">
+        <h2>Northbank FC</h2><p class="note">${design}</p>
+        ${jersey(snapshot[0],'paper')}
+        <p class="small">Sample back print · Shirt 1 of ${snapshot.length}</p>
+        ${totals(snapshot)}
+        <div class="stamp good">
+          <strong>${esc(decision.by)} approved version ${version}</strong>
+          <p>${esc(decision.at)}</p>
+        </div>
+        <p class="small">Confirm that #1042 is still on version ${version} before printing. Use both digits for numbers starting with a zero.</p>
+      </div>
+      <div>
+        <div class="spread sumhead"><h3>${snapshot.length} shirts by size</h3><span class="note">Version ${version}</span></div>
+        <table aria-label="Approved roster by size">
+          <thead><tr><th>Size</th><th>Print name</th><th>No.</th></tr></thead>
+          <tbody>${bySize().map((r,i,list)=>`<tr class="${i && r.size!==list[i-1].size?'rowbreak':''}"><td>${r.size}</td><td>${esc(r.name)}</td><td>${esc(r.number)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </section>
+    <div class="actions no-print" style="margin-top:18px">${act('revise','Revise order','light','edit')}<p class="note">A new version pauses printing until the captain approves it.</p></div>`
+}
+const variants = [shop,captain,sheet]
+
+function go(i){
+  setActive(i)
+  window.scrollTo(0,0)
+}
+function peek(i){
+  const r = rows[i], el = $('dialog')
+  el.innerHTML=`<div class="pitch">${jersey(r,'big')}</div>
+    <div class="spread copy"><h3 style="overflow-wrap:anywhere">${esc(r.name)} · ${esc(r.number)} · ${r.size||'?'}</h3>${act('close','Done','light')}</div>
+    <button class="quiet close" aria-label="Close preview" data-act="close">${icon('close')}</button>`
+  el.showModal()
+}
+function updateSelected(i){
+  selected=i
+  const pitch=$('#preview .pitch'), focus=document.activeElement, keep = pitch.contains(focus) && focus.dataset.act
+  $('#preview').innerHTML=preview()
+  if(keep) $(`[data-act="${keep}"]`).focus({preventScroll:true})
+  document.querySelectorAll('.row').forEach((r,j)=>r.classList.toggle('sel',j===i))
+}
+function edit(e){
+  const t=e.target
+  if (t.matches('input,textarea')) t.setCustomValidity('')
+  if(state!=='draft' || !t.dataset.key) return
+  const idx=Number(t.dataset.row)
+  if([1,2,3].includes(idx)) suggested=false
+  rows[idx][t.dataset.key]=t.value
+  updateSelected(idx)
+  const {flags,what}=issues()
+  document.querySelectorAll('[data-key]').forEach(el=>{
+    el.setAttribute('aria-invalid',flags[el.dataset.row][el.dataset.key])
+  })
+  $('#summary').innerHTML=summary()
+  $('#totals').innerHTML=totals(rows)
+  $('[data-act="send"]').disabled=!!what.length
+}
+function download(){
+  if(state!=='approved') return
+  const file = rosterWorkbook({job:'DEMO - '+job,version:String(version),approvedBy:decision.by, approvedAt:decision.at,design,rows:bySize()})
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(file)
+  a.download=`Woff-demo-Northbank-1042-v${version}.xlsx`
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function ask(){
+  const d=$('dialog')
+  d.innerHTML=`<form id="correction" class="stack copy"><h2>What needs to change?</h2>
+    <label>Note to the shop<textarea name="message" rows="4" maxlength="220" required>Change Nila from M to L. Everything else looks good.</textarea></label>
+    <p class="small">The shop will need to send another version for approval.</p>
+    <button type="submit" class="btn">Request changes</button>
+    ${act('close','Cancel','light')}</form>`
+  d.showModal()
+}
+document.addEventListener('submit',e=>{
+  e.preventDefault()
+  if(state!=='sent') return
+  const approval=e.target.id==='approval'
+  const field=e.target.elements.namedItem(approval?'by':'message')
+  if (!field) return
+  const val=field.value.trim()
+  if(!val){
+    field.setCustomValidity('Enter some text to continue.')
+    field.reportValidity()
+    return
+  }
+  if(approval){
+    decision=Object.freeze({by:val,at:new Date().toISOString().slice(0,19).replace('T',' ')+' UTC'})
+    state='approved'
+  }else{
+    state='changes'
+    feedback=val
+    $('dialog').close()
+  }
+  go(1)
+})
+$('#reset').addEventListener('click',()=>{reset();go(0)})
+document.addEventListener('focusin',e=>{
+  if(e.target.matches('[data-key]') && current===0) updateSelected(Number(e.target.dataset.row))
+})
+document.addEventListener('input',edit)
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]')
+  if(!b) return
+  const n=Number(b.dataset.id)
+  switch(b.dataset.act){
+    case 'shop':go(0);break
+    case 'review':go(1);break
+    case 'sheet':go(2);break
+    case 'prev':updateSelected((selected+rows.length-1)%rows.length);break
+    case 'next':updateSelected((selected+1)%rows.length);break
+    case 'enlarge':peek(n);break
+    case 'close':$('dialog').close();break
+    case 'apply':
+      if(state!=='draft' || !suggested) break
+      rows[1].size='M'; rows[2].number='11';rows[3].number='17';suggested=false
+      selected=3;go(0);break
+    case 'send':
+      if(state!=='draft'||issues().what.length) break
+      rows=rows.map(r=>({...r,name:r.name.trim()}))
+      snapshot=Object.freeze(rows.map(r=>Object.freeze({...r})))
+      state='sent';feedback='';suggested=false
+      go(1);break
+    case 'request':if(state==='sent') ask();break
+    case 'revise':
+      if(state==='draft') break
+      version++
+      previous=snapshot
+      state='draft';decision=snapshot=null
+      go(0);break
+    case 'download':download();break
+    case 'print':if(state==='approved')window.print();break
+  }
+})
+
+// A small, self-contained Open XML export. Every supplied value is literal text.
+function rosterWorkbook({job, version, approvedBy, approvedAt, design, rows}) {
+  const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+  const ns = "http://schemas.openxmlformats.org/";
+  const main = ns + "spreadsheetml/2006/main";
+  const rel = ns + "officeDocument/2006/relationships";
+  const xml = value => String(value ?? "")
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, "\ufffd")
+    .replace(/_(?=x[0-9a-f]{4}_)/gi, "_x005F_")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#13;");
+  const widths = [2.83203125, 18, 50, 20, 16];
+  function row(n, values, styles) {
+    const cells = values.map((value,i) => {
+      const ref = "BCDE"[i] + n;
+      if (n === 2 && i) return `<c r="${ref}" s="1"/>`;
+      const content = typeof value === "number"
+        ? `t="n"><v>${value}</v>`
+        : `t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is>`;
+      return `<c r="${ref}" s="${styles[i]}" ${content}</c>`;
+    });
+    return `<row r="${n}" ht="${n===2?22:14}" customHeight="1">${cells.join("")}</row>`;
+  }
+  const sheet = `<worksheet xmlns="${main}">
+    <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+    <sheetViews><sheetView showGridLines="0" workbookViewId="0">
+      <pane ySplit="9" topLeftCell="A10" activePane="bottomLeft" state="frozen"/>
+    </sheetView></sheetViews>
+    <cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+    <sheetData>
+      ${row(2,["Approved jersey roster","","",""],[1,1,1,1])}
+      ${row(3,["Roster"],[0])}
+      ${row(5,["Job",job,"Version",version],[2,0,2,4])}
+      ${row(6,["Design",design,"Shirts",rows.length],[2,0,2,5])}
+      ${row(7,["Approved by",approvedBy],[2,0])}
+      ${row(8,["Approved at",approvedAt],[2,0])}
+      ${row(9,["Item","Name to print","Number to print","Size"],[3,3,3,3])}
+      ${rows.map(({name,number,size},i)=>row(10+i,[i+1,name,number,size],[5,4,4,4])).join("")}
+    </sheetData>
+    <printOptions horizontalCentered="1"/>
+    <pageMargins left="0.25" right="0.25" top="0.25" bottom="0.25" header="0.1" footer="0.1"/>
+    <pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+  </worksheet>`;
+  const format = (font,fill,border,align,num=0) =>
+    `<xf fontId="${font}" fillId="${fill}" borderId="${border}" numFmtId="${num}" xfId="0" applyAlignment="1" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="${align}" vertical="center"/></xf>`;
+  const styles = `<styleSheet xmlns="${main}">
+    <fonts count="4">${[10,14,10,11].map((pt,i)=>`<font><name val="Helvetica Neue"/><sz val="${pt}"/>${i===1||i===2?"<b/>":""}</font>`).join("")}</fonts>
+    <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+      <fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/></patternFill></fill></fills>
+    <borders count="2"><border/><border><bottom style="thin"><color rgb="FFFF5A00"/></bottom></border></borders>
+    <cellStyleXfs count="1"><xf fontId="3" fillId="0" borderId="0" numFmtId="0"/></cellStyleXfs>
+    <cellXfs count="6">${format(0,0,0,"left")}${format(1,0,1,"left")}${format(2,0,0,"left")}
+      ${format(2,2,0,"center")}${format(0,0,0,"center",49)}${format(0,0,0,"center")}</cellXfs>
+    <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+  </styleSheet>`;
+  const links = parts => `<Relationships xmlns="${ns}package/2006/relationships">${parts.map(
+    ([type,path],i)=>`<Relationship Id="r${i+1}" Type="${rel}/${type}" Target="${path}"/>`
+  ).join("")}</Relationships>`;
+  const files = {
+    "[Content_Types].xml": `<Types xmlns="${ns}package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Override PartName="/xl/workbook.xml" ContentType="${mime}.sheet.main+xml"/>
+      <Override PartName="/xl/styles.xml" ContentType="${mime}.styles+xml"/>
+      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="${mime}.worksheet+xml"/>
+    </Types>`,
+    "_rels/.rels": links([["officeDocument","xl/workbook.xml"]]),
+    "xl/workbook.xml": `<workbook xmlns="${main}" xmlns:r="${rel}">
+      <sheets><sheet name="Roster" sheetId="1" r:id="r1"/></sheets>
+      <definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'Roster'!$1:$9</definedName></definedNames>
+      <calcPr calcMode="autoNoTable" iterate="1" iterateCount="100" iterateDelta="0.001"/>
+    </workbook>`,
+    "xl/_rels/workbook.xml.rels": links([["worksheet","worksheets/sheet1.xml"],["styles","styles.xml"]]),
+    "xl/styles.xml": styles,
+    "xl/worksheets/sheet1.xml": sheet
+  };
+
+  // ZIP store mode. Byte offsets and CRCs must use UTF-8 lengths.
+  const u16 = n => [n & 255, (n >>> 8) & 255];
+  const u32 = n => [...u16(n), ...u16(n >>> 16)];
+  const encoder = new TextEncoder(), parts = [], directory = [];
+  let offset = 0;
+  for (const [path,source] of Object.entries(files)) {
+    const file = encoder.encode(path), bytes = encoder.encode(source);
+    let crc = -1;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let k=0;k<8;k++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    const fields = [...u16(20),...u16(0),...u16(0),...u16(0),...u16(33),
+      ...u32(~crc),...u32(bytes.length),...u32(bytes.length),...u16(file.length),...u16(0)];
+    const header = new Uint8Array([...u32(0x04034b50),...fields,...file]);
+    parts.push(header,bytes);
+    directory.push(...u32(0x02014b50),...u16(20),...fields,...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...file);
+    offset += header.length + bytes.length;
+  }
+  const count = Object.keys(files).length;
+  const end = [...u32(0x06054b50),...u32(0),...u16(count),...u16(count),...u32(directory.length),...u32(offset),...u16(0)];
+  return new Blob([...parts,new Uint8Array(directory),new Uint8Array(end)], {type:mime+".sheet"});
+}
+
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+</script>
+</body>
+</html>

@@ -25,21 +25,30 @@ export function googleAuthConfigured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+let database: Pool | undefined;
+export function authDatabase() {
+  if (database) return database;
+  const connectionString = process.env.WOFF_AUTH_DATABASE_URL;
+  const ca = process.env.WOFF_AUTH_DATABASE_CA;
+  if (!connectionString) throw new Error("Database not configured.");
+  database = new Pool({
+    connectionString,
+    ssl: ca ? { ca, rejectUnauthorized: true } : undefined,
+    max: 1,
+    connectionTimeoutMillis: 5000,
+  });
+  return database;
+}
+
 function initializeAuth() {
   const origin = authOrigin();
   const issuer = `${origin}${AUTH_BASE_PATH}`;
   const connectionString = process.env.WOFF_AUTH_DATABASE_URL;
-  const databaseCA = process.env.WOFF_AUTH_DATABASE_CA;
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!connectionString || !secret || secret.length < 32) {
     throw new Error("WOFF_AUTH_DATABASE_URL and a strong BETTER_AUTH_SECRET are required.");
   }
-  const pool = new Pool({
-    connectionString,
-    ssl: databaseCA ? { ca: databaseCA, rejectUnauthorized: true } : undefined,
-    max: 1,
-    connectionTimeoutMillis: 5000,
-  });
+  const pool = authDatabase();
 
   return betterAuth({
     appName: "Woff",

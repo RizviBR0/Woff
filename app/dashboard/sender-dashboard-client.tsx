@@ -580,6 +580,7 @@ export function SenderDashboardClient({
           <p className={styles.subtitle}>Manage your rooms and shared files.</p>
         </div>
         <div className={styles.headerActions}>
+          <Link href="/pricing/proof" className={styles.accountLink}>Order approvals</Link>
           <Link href="/account" className={styles.accountLink}>
             <Settings2 size={16} aria-hidden="true" />
             Account

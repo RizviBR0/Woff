@@ -17,9 +17,10 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const included = [
+  ["20 new orders per billing month", "Review designs and rosters, collect corrections and export approved print sheets. Orders expire after 30 days."],
   ["A handoff with your name on it", "Choose a room name, custom URL or four-digit code, and welcome message."],
   ["Set the room’s deadline", "Choose when a room closes or leave it open."],
-  ["Room for the next project too", "1 GiB across your rooms, with up to 10 active Pro handoffs."],
+  ["Room for the next project too", "1 GiB across your rooms, with up to 10 active Pro rooms and orders combined."],
   ["Everything stays as you sent it", "Make a handoff read-only for recipients."],
   ["Less setup next time", "Save one room-settings template to reuse."],
 ];
@@ -41,8 +42,8 @@ export default async function CheckoutPage() {
         <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20">
           <section>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">Woff Pro / Monthly</p>
-            <h1 className="mt-5 max-w-lg text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">Your work is ready.<br /><span className="text-muted-foreground">Give it a proper handoff.</span></h1>
-            <p className="mt-6 max-w-md text-base leading-7 text-muted-foreground">A clear place for the final files, the important notes, and what your client needs next.</p>
+            <h1 className="mt-5 max-w-lg text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">Get orders approved.<br /><span className="text-muted-foreground">Share the final files.</span></h1>
+            <p className="mt-6 max-w-md text-base leading-7 text-muted-foreground">One subscription for order approvals and room controls. Revisions and repeat exports are included. {config.testPayments && "Test checkout only. No real payment is taken."}</p>
             <div className="mt-9 divide-y border-y">
               {included.map(([title, description]) => (
                 <div key={title} className="flex gap-4 py-5">
@@ -51,7 +52,7 @@ export default async function CheckoutPage() {
                 </div>
               ))}
             </div>
-            <p className="mt-5 text-xs leading-6 text-muted-foreground">Temporary sharing, with room to work: 1 GiB across your owned rooms, up to 10 active Pro rooms, and 50 MiB per file. Keep your own copies.</p>
+            <p className="mt-5 text-xs leading-6 text-muted-foreground">Temporary sharing, with room to work: 1 GiB across your owned rooms, up to 10 active Pro rooms and orders combined, and 50 MiB per file. Keep your own copies.</p>
           </section>
 
           <aside className="self-start overflow-hidden rounded-2xl border bg-card shadow-sm lg:mt-1">

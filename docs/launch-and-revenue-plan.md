@@ -1,5 +1,7 @@
 # Woff launch and first-revenue plan
 
+> The [December 14 product proposal](./woff-proof-pilot.md) tests a different buyer and a new use for Pro. Treat the freelancer positioning below as historical. The proposal leaves the current product and billing configuration unchanged.
+
 Prepared October 3, 2026 against checkout `61720bc`; scope updated October 7. Business owner: Bangladesh; intended audience: international. Historical findings are retained below, with current verification in [launch-readiness.md](launch-readiness.md). The owner chose no cloud staging or backup now and requested checkout implementation, refreshed account pages and simpler open-room controls. Live checkout activation remains deferred to merchant, capacity, commercial-hosting and provider verification.
 
 **Objective:** make the existing free sharing experience trustworthy, then launch one small paid sender product for freelance designers/developers delivering project files and instructions to clients. Preserve the current design. Expand only after paid repeat use and positive operating contribution justify the next investment.

@@ -23,6 +23,8 @@
 
 ## 📖 Overview
 
+**Woff Proof** adds order approvals at `/pricing/proof`. Shops can check a roster, share a design with one captain and export the approved version. The [release notes](docs/woff-proof-release.md) cover the migration, 30-day order lifetime, free trial, billing limits and browser checks.
+
 **Woff Space** is an instant sharing platform. Create a room, add files, images, notes or code, and share its code or invitation link. Free rooms expire 48 hours after creation for both guests and signed-in users. Pro owners can set a different deadline and choose their own room code or URL. Basic sharing and receiving work without signup.
 
 The Free release uses the existing production Supabase and Vercel projects. Email sign-in was enabled after real confirmation delivery, account conversion and browser-room transfer checks on October 4. The October 7 update includes refreshed sign-in/sign-up screens, a complete checkout interface, and simpler room access controls; its current verification and deployment status is recorded in [launch readiness](docs/launch-readiness.md). Follow [release steps](docs/release-steps.md), [Pro checkout setup](docs/pro-checkout-setup.md), and [local database verification](supabase/tests/README.md) for setup details and migration-history mapping. The owner explicitly omitted cloud staging and a backup for this release; live payments remain closed.

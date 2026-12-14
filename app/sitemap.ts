@@ -21,6 +21,7 @@ const staticRoutes = [
     priority: 0.7,
   },
   { path: "/pricing", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/pricing/proof", changeFrequency: "monthly", priority: 0.9 },
   { path: "/for-freelancers", changeFrequency: "monthly", priority: 0.85 },
   {
     path: "/online-notepad",
