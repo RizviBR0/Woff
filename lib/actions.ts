@@ -7,6 +7,7 @@ import { marked } from "marked";
 import { customAlphabet } from "nanoid";
 import { after } from "next/server";
 import { displayNameForDevice } from "@/lib/display-name";
+import { isTransferId } from "@/lib/room-transfers";
 import { isValidRoomSlug, normalizeRoomSlug } from "@/lib/room-slug";
 import { HANDOFF_HTML, HANDOFF_JSON } from "@/lib/handoff-template";
 import {
@@ -586,6 +587,7 @@ export async function createUploadedEntry(
     poster?: string;
   }>,
   entryType: "files" | "photos" | "drawing" = "files",
+  transferId?: string,
 ): Promise<Entry> {
   const { supabase } = await requireAnonymousUser();
   if (items.length < 1 || items.length > MAX_FILES_PER_ENTRY) {
@@ -594,7 +596,7 @@ export async function createUploadedEntry(
 
   let totalPosterChars = 0;
 
-  const normalizedItems = items.map((item) => {
+  const normalizedItems = items.map((item, index) => {
     const relativePath =
       typeof item.path === "string" && item.path.startsWith(`${spaceId}/`)
         ? item.path.slice(spaceId.length + 1)
@@ -637,6 +639,7 @@ export async function createUploadedEntry(
     }
     return {
       path: item.path,
+      ...(index === 0 && isTransferId(transferId) ? { transferId } : {}),
       url: `/api/files/${item.path
         .split("/")
         .map(encodeURIComponent)

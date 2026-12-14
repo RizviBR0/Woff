@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { connectionRefresh, joinAfterAuth } from '../lib/connection-refresh.ts';
+import { createTransferTracker, incomingTransfers, transferKey } from '../lib/room-transfers.ts';
 import { collectMetadata, createProgress } from '../lib/upload-metadata.ts';
 import { readNoteImage as boundedImage } from '../lib/portable-note.ts';
 import { fixtureConfig } from './performance-fixture.mjs';
@@ -10,6 +11,61 @@ import JSZip from 'jszip';
 import { addArchiveFiles, addArchiveText, generateArchive, sanitizeArchivePath } from '../lib/archive.ts';
 import { downloadFileFromUrl } from '../lib/download.ts';
 import { parseJwtPayload, hasActiveSessionToken } from '../lib/jwt.ts';
+
+const sender = '554a40bb-5145-437f-90e2-53402146343f';
+const viewer = 'a854c055-79c5-4fac-8957-0819db9d15b9';
+const batch = {id:'9f96d8b9-a006-4611-91e7-88d72396b4f3',count:2,presentation:'photos'};
+
+test('small fast uploads never flash a hint, slow uploads and cancellations synchronize', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent = [], tracker = createTransferTracker();
+  tracker.connect(transfers => sent.push(transfers));
+  tracker.start(batch, 300)(true);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(sent,[[]]);
+  const cancel = tracker.start(batch, 300);
+  t.mock.timers.tick(400);
+  assert.deepEqual(sent.at(-1),[batch]);
+  cancel();
+  assert.deepEqual(sent.at(-1),[]);
+  tracker.dispose();
+});
+
+test('large transfers survive a late channel join, reconnect and overlapping completions', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sent = [], tracker = createTransferTracker();
+  const done = tracker.start(batch, 2_000_000);
+  tracker.connect(transfers => sent.push(transfers));
+  assert.deepEqual(sent.at(-1),[batch]);
+  tracker.connect(undefined);
+  const second = {...batch,id:viewer};
+  const cancel = tracker.start(second, 2_000_000);
+  done(true);
+  tracker.connect(transfers => sent.push(transfers));
+  assert.deepEqual(sent.at(-1),[batch,second]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(sent.at(-1),[second]);
+  cancel();
+  assert.deepEqual(sent.at(-1),[]);
+  const count = sent.length;
+  tracker.start(batch, 200);
+  tracker.dispose();
+  t.mock.timers.tick(1000);
+  assert.equal(sent.length,count);
+});
+
+test('room presence exposes only validated hints, matched to an entry by sender and transfer', () => {
+  const hints = [{transfers:[{...batch,name:'hidden',url:'hidden'},null,{...batch,count:21}]},
+    {transfers:[batch,{...batch,id:viewer,presentation:'other'}]}];
+  const pending = incomingTransfers({[sender]:hints,[viewer]:hints,other:hints}, viewer, 'room');
+  assert.equal(pending.length,1);
+  assert.deepEqual(pending[0].incoming,batch);
+  assert.equal(pending[0].meta,null);
+  const saved = {kind:'file',id:'final',created_by_device_id:sender,meta:{items:[{transferId:batch.id}]}};
+  assert.equal(transferKey(pending[0]),transferKey(saved));
+  assert.notEqual(transferKey(pending[0]),transferKey({...saved,created_by_device_id:viewer}));
+  assert.equal(transferKey(saved),transferKey({...saved,id:'placeholder-'+batch.id,meta:null}));
+});
 
 for (const [mode, expected] of [
   ['development', 'no-store, must-revalidate'],

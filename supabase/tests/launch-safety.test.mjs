@@ -201,6 +201,29 @@ try {
     assert.equal(Number((await db.query('select count(*) from public.upload_intents where path=$1',[imagePath])).rows[0].count),0);
     assert.equal(Number((await db.query('select size from public.assets where bucket_key=$1',[imagePath])).rows[0].size),100);
   });
+  await check('room signals are private, contain only IDs and cannot be sent by members',async()=>{
+    const topic = 'woff-room:' + room.id + ':' + room.access_version;
+    const result = await as(owner, c => c.query("insert into public.entries(space_id,kind,text,created_by_device_id) values($1,'text','Private test',$2) returning id",[room.id,owner]));
+    const id = result.rows[0].id;
+    await as(owner,c=>c.query('delete from public.entries where id=$1',[id]));
+    const signals = (user, channel) => as(user, async c => {
+      await c.query("select set_config('realtime.topic',$1,true)",[channel]);
+      return (await c.query("select event,payload,private from realtime.messages where payload->>'id'=$1 order by event",[id])).rows;
+    });
+    assert.deepEqual(await signals(guest,topic),[
+      {event:'entry_deleted',payload:{id},private:true},
+      {event:'entry_inserted',payload:{id},private:true}
+    ]);
+    assert.deepEqual(await signals(fresh,topic),[]);
+    assert.deepEqual(await signals(owner,topic+'0'),[]);
+    const send = (user, kind) => as(user, async c => {
+      await c.query("select set_config('realtime.topic',$1,true)",[topic]);
+      return c.query('insert into realtime.messages(topic,extension) values($1,$2)',[topic,kind]);
+    });
+    await send(guest,'presence');
+    await assert.rejects(send(owner,'broadcast'),e=>e.code==='42501');
+    await assert.rejects(send(fresh,'presence'),e=>e.code==='42501');
+  });
   await check('Free deadlines survive new messages and note edits, and only Pro owners can change them',async()=>{
     const deadline=Date.parse(room.expires_at);
     await as(owner,c=>c.query("insert into public.entries(space_id,kind,text,created_by_device_id) values($1,'text','Timer fixture',$2)",[room.id,owner]));

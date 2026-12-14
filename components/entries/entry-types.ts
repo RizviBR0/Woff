@@ -9,6 +9,8 @@ export interface Entry {
   created_at: string;
   expires_at?: string | null;
   // Optimistic UI fields
+  incoming?: import("@/lib/room-transfers").Transfer;
+  renderKey?: string;
   isLoading?: boolean;
   uploadProgress?: number;
   progressSource?: ReturnType<typeof import("@/lib/upload-metadata").createProgress>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { TimelineImage } from "./timeline-image";
+import type { StartTransfer } from "@/lib/room-transfers";
 import { loadUploadLibrary } from "@/lib/upload-library";
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -35,6 +36,7 @@ const ImageMarkupEditor = dynamic(
 interface MediaEntryCardProps {
   entry: Entry;
   onNewEntry?: (entry: Entry) => void;
+  startTransfer?: StartTransfer;
   canWrite?: boolean;
 }
 
@@ -53,9 +55,7 @@ function ShimmerImage({
   containerClassName?: string;
   onClick?: () => void;
 }) {
-  const [loadedSrc, setLoaded] = useState<string>();
   const [failedSrc, setErrored] = useState<string>();
-  const loaded = loadedSrc === src;
   const errored = failedSrc === src;
 
   return (
@@ -63,11 +63,6 @@ function ShimmerImage({
       className={`relative overflow-hidden ${containerClassName}`}
       onClick={onClick}
     >
-      {!loaded && !errored && (
-        <div className="absolute inset-0 z-0 bg-muted/60 backdrop-blur-sm overflow-hidden animate-in fade-in duration-150">
-          <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/20 dark:via-white/10 to-transparent pointer-events-none" />
-        </div>
-      )}
       {errored ? (
         <div className="flex min-h-[120px] w-full flex-col items-center justify-center gap-1.5 bg-muted/40 p-4 text-xs text-muted-foreground">
           <ImageOff className="h-5 w-5 opacity-70" aria-hidden="true" />
@@ -79,11 +74,8 @@ function ShimmerImage({
           height={dimensions?.height}
           src={src}
           alt={alt}
-          onLoad={() => setLoaded(src)}
           onError={() => setErrored(src)}
-          className={`${className} transition-opacity duration-150 ${
-            loaded ? "opacity-100 blur-0 scale-100" : "opacity-0 blur-sm scale-[0.98]"
-          }`}
+          className={className}
         />
       )}
     </div>
@@ -96,7 +88,7 @@ function isSafePreviewUrl(url: unknown): url is string {
   return isSafeLegacyMediaUrl(url);
 }
 
-export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntryCardProps) {
+export function MediaEntryCard({ entry, onNewEntry, startTransfer, canWrite = true }: MediaEntryCardProps) {
   const previewRoot = useRef<HTMLDivElement>(null);
   const [showGallery, setShowGallery] = useState(false);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
@@ -173,6 +165,9 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
     const library = loadUploadLibrary();
     void library.catch(() => undefined);
     let reservedPath: string | null = null;
+    const transferId = crypto.randomUUID();
+    const finishTransfer = startTransfer?.({ id: transferId, count: 1, presentation: "drawing" }, file.size);
+    let published = false;
 
     try {
       const intents = await createUploadIntents(entry.space_id, [
@@ -227,7 +222,9 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
           },
         ],
         "drawing",
+        transferId,
       );
+      published = true;
       reservedPath = null;
       onNewEntry(created as Entry);
       toast.success("Annotated image sent");
@@ -236,6 +233,8 @@ export function MediaEntryCard({ entry, onNewEntry, canWrite = true }: MediaEntr
         await cancelUploadIntents(entry.space_id, [reservedPath]).catch(() => undefined);
       }
       throw error;
+    } finally {
+      finishTransfer?.(published);
     }
   };
 

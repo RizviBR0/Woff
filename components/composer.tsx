@@ -43,6 +43,7 @@ import {
 import { computePosterBudget, resolveUploadMimeType } from "@/lib/video-utils";
 import { isImageFile, isVideoFile } from "./entries/entry-types";
 import type { Entry } from "./entry-card";
+import type { StartTransfer } from "@/lib/room-transfers";
 import { PaperPlane } from "./paper-plane";
 import { FileDropOverlay } from "./file-drop-overlay";
 import styles from "./composer.module.css";
@@ -62,6 +63,7 @@ interface ComposerProps {
   onReplaceEntry: (placeholderId: string, realEntry: Entry) => void;
   onRemoveEntry: (entryId: string) => void;
   onUploadStateChange?: (active: boolean) => void;
+  startTransfer?: StartTransfer;
   currentDeviceId?: string | null;
   centered?: boolean;
 }
@@ -107,6 +109,7 @@ export function Composer({
   onReplaceEntry,
   onRemoveEntry,
   onUploadStateChange,
+  startTransfer,
   currentDeviceId,
   centered = false,
 }: ComposerProps) {
@@ -537,6 +540,9 @@ export function Composer({
       let uploaded: Awaited<ReturnType<typeof uploadOne>>[] = cached?.uploaded || new Array(files.length);
       let nextIndex = 0;
 
+      const transferId = batchId.slice("placeholder-".length);
+      const finishTransfer = startTransfer?.({ id: transferId, count: files.length, presentation }, totalBytes);
+      let published = false;
       try {
         let retainedIntents = cached?.intents;
         if (retainedIntents) {
@@ -598,7 +604,8 @@ export function Composer({
         // One database commit after every object succeeds. Remote participants
         // never see a partially completed batch.
         publishingRef.current = true;
-        const entry = await measureOperation("upload-publish", () => createUploadedEntry(spaceId, items, presentation)).finally(() => { publishingRef.current = false; });
+        const entry = await measureOperation("upload-publish", () => createUploadedEntry(spaceId, items, presentation, transferId)).finally(() => { publishingRef.current = false; });
+        published = true;
         if (!controller.signal.aborted) {
           const localUrls = previewUrlsRef.current;
           let previewIndex = 0;
@@ -639,6 +646,7 @@ export function Composer({
         onUploadStateChange?.(false);
         toast.error(message);
       } finally {
+        finishTransfer?.(published);
         abortMetadata();
         controller.signal.removeEventListener("abort", abortMetadata);
         if (batchControllerRef.current === controller) batchControllerRef.current = null;
@@ -652,6 +660,7 @@ export function Composer({
       onReplaceEntry,
       onRemoveEntry,
       onUploadStateChange,
+      startTransfer,
       onUpdateEntry,
       spaceId,
       uploadOne,

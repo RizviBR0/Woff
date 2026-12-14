@@ -1,6 +1,9 @@
 "use client";
 
-import { memo, useSyncExternalStore } from "react";
+import { memo, useRef, useSyncExternalStore } from "react";
+import { Files, Images, PencilLine } from "lucide-react";
+import type { StartTransfer, Transfer } from "@/lib/room-transfers";
+import styles from "./entries/transfer.module.css";
 import { displayNameForDevice } from "@/lib/display-name";
 import {
   AVATAR_COLORS,
@@ -25,6 +28,7 @@ interface EntryCardProps {
   onUpdate?: (entryId: string, updates: Partial<Entry>) => void;
   onReplace?: (placeholderId: string, realEntry: Entry) => void;
   onNewEntry?: (entry: Entry) => void;
+  startTransfer?: StartTransfer;
   canWrite?: boolean;
 }
 
@@ -36,6 +40,23 @@ function UploadProgress({ source }: { source: NonNullable<Entry["progressSource"
   </div>;
 }
 
+function IncomingTransfer({ transfer, sender }: { transfer: Transfer; sender: string }) {
+  const { count, presentation } = transfer;
+  const Icon = presentation === "drawing" ? PencilLine : presentation === "photos" ? Images : Files;
+  const kind = presentation === "photos" ? "photo" : presentation === "drawing" ? "drawing" : "file";
+  const item = count === 1 ? `a ${kind}` : `${count} ${kind}s`;
+  return (
+    <div className={styles.pending} role="status">
+      <span className={styles.icon}><Icon size={19} aria-hidden /></span>
+      <div className={styles.details}>
+        <span className="sr-only">{sender} is sending {item}</span>
+        <span aria-hidden>Sending {item}…</span>
+        <span className={styles.lines} aria-hidden />
+      </div>
+    </div>
+  );
+}
+
 export const EntryCard = memo(function EntryCard({
   entry,
   spaceSlug,
@@ -44,6 +65,7 @@ export const EntryCard = memo(function EntryCard({
   onUpdate,
   onReplace,
   onNewEntry,
+  startTransfer,
   canWrite = true,
 }: EntryCardProps) {
   const isMine =
@@ -52,6 +74,7 @@ export const EntryCard = memo(function EntryCard({
     entry.created_by_device_id === currentDeviceId;
 
   const category = getEntryCategory(entry);
+  const startedAsTransfer = useRef(Boolean(entry.incoming));
 
   const nameLabel = isMine
     ? "You"
@@ -111,45 +134,49 @@ export const EntryCard = memo(function EntryCard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 space-y-1.5">
         {/* Header: Sender Name & Timestamp & Context Actions */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex min-h-7 items-center justify-between gap-2">
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="text-xs font-semibold truncate text-foreground">
               {nameLabel}
             </span>
-            <LocalDateTime value={entry.created_at} mode="time" className="text-[10px] text-muted-foreground shrink-0" />
+            {!entry.incoming && <LocalDateTime value={entry.created_at} mode="time" className="text-[10px] text-muted-foreground shrink-0" />}
           </div>
 
-          <EntryContextMenu
+          {!entry.incoming && <EntryContextMenu
             entry={entry}
             isMine={isMine && canWrite}
             onDelete={onDelete}
-          />
+          />}
         </div>
 
         {/* Dynamic Entry Content Subcomponent */}
-        <div className="pt-0.5">
-          {category === "note" && (
-            <NoteEntryCard
-              entry={entry}
-              currentDeviceId={currentDeviceId}
-              spaceSlug={spaceSlug}
-            />
-          )}
-          {category === "media" && (
-            <MediaEntryCard entry={entry} onNewEntry={canWrite ? onNewEntry : undefined} canWrite={canWrite} />
-          )}
-          {category === "file" && (
-            <FileEntryCard entry={entry} spaceSlug={spaceSlug} canWrite={canWrite} />
-          )}
-          {category === "text" && (
-            <TextEntry
-              entry={entry}
-              isMine={isMine && canWrite}
-              onUpdate={onUpdate}
-              onReplace={onReplace}
-            />
-          )}
-        </div>
+        {entry.incoming ? (
+          <IncomingTransfer transfer={entry.incoming} sender={nameLabel} />
+        ) : (
+          <div className={startedAsTransfer.current ? styles.arrived : "pt-0.5"}>
+            {category === "note" && (
+              <NoteEntryCard
+                entry={entry}
+                currentDeviceId={currentDeviceId}
+                spaceSlug={spaceSlug}
+              />
+            )}
+            {category === "media" && (
+              <MediaEntryCard entry={entry} startTransfer={startTransfer} onNewEntry={canWrite ? onNewEntry : undefined} canWrite={canWrite} />
+            )}
+            {category === "file" && (
+              <FileEntryCard entry={entry} spaceSlug={spaceSlug} canWrite={canWrite} />
+            )}
+            {category === "text" && (
+              <TextEntry
+                entry={entry}
+                isMine={isMine && canWrite}
+                onUpdate={onUpdate}
+                onReplace={onReplace}
+              />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

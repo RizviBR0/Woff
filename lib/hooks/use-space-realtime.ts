@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClientSupabaseClient, subscribeWithSession } from "@/lib/supabase-browser";
 import type { Entry } from "@/components/entry-card";
 import type { Space } from "@/lib/actions";
 import { connectionRefresh } from "@/lib/connection-refresh";
 import { measureOperation } from "@/lib/performance";
 import { displayNameForDevice } from "@/lib/display-name";
+import { createTransferTracker, incomingTransfers, isTransferId, transferKey, type Transfer } from "@/lib/room-transfers";
 
 const UNSEEN_READING_DWELL_MS = 4_000;
 
 function matchesPending(pending: Entry, incoming: Entry) {
+  if (pending.id.startsWith("placeholder-")) {
+    const key = transferKey(incoming);
+    return key !== undefined && key === transferKey(pending);
+  }
   if (!pending.id.startsWith("temp-") || pending.kind !== incoming.kind) return false;
   if (process.env.NEXT_PUBLIC_WOFF_FAST_RPC === "true") {
     return pending.id === "temp-" + incoming.id;
@@ -60,9 +65,24 @@ export function useSpaceRealtime({
     "connecting" | "connected" | "disconnected"
   >("connecting");
   const [onlineCount, setOnlineCount] = useState(1);
-  const [newItemsCount, setNewItemsCount] = useState(0);
-  const [firstUnseenEntryId, setFirstUnseenEntryId] = useState<string | null>(null);
-  const [unseenMessageCount, setUnseenMessageCount] = useState(0);
+  const [transfers] = useState(createTransferTracker);
+  const [incoming, setIncoming] = useState<Entry[]>([]);
+  const deleted = useRef(new Set<string>());
+  const removedTransfers = useRef(new Set<string>());
+  const timeline = useMemo(() => {
+    if (!incoming.length) return entries;
+    const delivered = new Set(entries.map(transferKey));
+    const pending = incoming.filter(item => {
+      const key = transferKey(item);
+      return key && !delivered.has(key) && !removedTransfers.current.has(key);
+    });
+    return [...entries, ...pending];
+  }, [entries, incoming]);
+  useEffect(() => () => transfers.dispose(), [transfers]);
+  const [readingHistory, setReadingHistory] = useState(false);
+  const [belowViewport, setBelowViewport] = useState<string[]>([]);
+  const [unseen, setUnseen] = useState<string[]>([]);
+  const firstUnseenEntryId = unseen[0] ?? null;
   const [tabUnreadCount, setTabUnreadCount] = useState(0);
 
   const isNearBottomRef = useRef(true);
@@ -93,9 +113,9 @@ export function useSpaceRealtime({
   const scrollToBottom = useCallback(() => {
     window.scrollTo({
       top: document.documentElement.scrollHeight,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-    setNewItemsCount(0);
+    setBelowViewport(current => current.length ? [] : current);
   }, []);
 
   const setEntries = useCallback((action: React.SetStateAction<Entry[]>) => {
@@ -113,6 +133,7 @@ export function useSpaceRealtime({
 
   const handleNewEntry = useCallback(
     (entry: Entry) => {
+      if (deleted.current.has(entry.id)) return;
       knownEntryIdsRef.current.add(entry.id);
       setEntries((prev) => {
         if (prev.some((e) => e.id === entry.id)) return prev;
@@ -143,6 +164,10 @@ export function useSpaceRealtime({
 
   const handleReplaceEntry = useCallback(
     (placeholderId: string, realEntry: Entry) => {
+      if (deleted.current.has(realEntry.id)) {
+        setEntries(prev => prev.filter(entry => entry.id !== placeholderId));
+        return;
+      }
       knownEntryIdsRef.current.add(realEntry.id);
       knownEntryIdsRef.current.delete(placeholderId);
 
@@ -166,6 +191,7 @@ export function useSpaceRealtime({
           const next = [...prev];
           next[existingPlaceholderIdx] = {
             ...realEntry,
+            renderKey: placeholderId,
             isLoading: false,
             isError: false,
           };
@@ -191,14 +217,24 @@ export function useSpaceRealtime({
 
   const handleRemoveEntry = useCallback(
     (entryId: string) => {
+      if (!entryId.startsWith("placeholder-") && !entryId.startsWith("temp-")) {
+        deleted.current.add(entryId);
+        // A quick deletion can beat the sender's final Presence update.
+        const removed = entriesRef.current.find(entry => entry.id === entryId);
+        const key = removed && transferKey(removed);
+        if (key) removedTransfers.current.add(key);
+      }
       knownEntryIdsRef.current.delete(entryId);
-      setEntries((prev) => prev.filter((entry) => entry.id !== entryId));
+      setEntries(prev => prev.some(e => e.id === entryId) ? prev.filter(e => e.id !== entryId) : prev);
+      setUnseen(current => current.filter(id => id !== entryId));
+      setBelowViewport(current => current.filter(id => id !== entryId));
     },
     [setEntries],
   );
 
   const addEntryIfNotExists = useCallback(
     (newEntry: Entry) => {
+      if (deleted.current.has(newEntry.id)) return false;
       if (knownEntryIdsRef.current.has(newEntry.id)) {
         setEntries((prev) => {
           const idx = prev.findIndex((e) => e.id === newEntry.id);
@@ -239,7 +275,7 @@ export function useSpaceRealtime({
           const pendingIdx = prev.findIndex((e) => e.id === matchedPending.id);
           if (pendingIdx !== -1) {
             const next = [...prev];
-            next[pendingIdx] = { ...newEntry, isLoading: false, isError: false };
+            next[pendingIdx] = { ...newEntry, renderKey: matchedPending.id, isLoading: false, isError: false };
             return dedupeEntries(next);
           }
         }
@@ -255,7 +291,7 @@ export function useSpaceRealtime({
             const pendingEntry = prev[pendingIdx];
             knownEntryIdsRef.current.delete(pendingEntry.id);
             const next = [...prev];
-            next[pendingIdx] = { ...newEntry, isLoading: false, isError: false };
+            next[pendingIdx] = { ...newEntry, renderKey: pendingEntry.id, isLoading: false, isError: false };
             return dedupeEntries(next);
           }
         }
@@ -268,6 +304,12 @@ export function useSpaceRealtime({
     [currentDeviceId, setEntries],
   );
 
+  useEffect(() => {
+    if (!incoming.length || !isNearBottomRef.current) return;
+    const frame = requestAnimationFrame(scrollToBottom);
+    return () => cancelAnimationFrame(frame);
+  }, [incoming, scrollToBottom]);
+
   // Track window scroll to see if user is near bottom
   useEffect(() => {
     const handleScroll = () => {
@@ -275,8 +317,10 @@ export function useSpaceRealtime({
         document.documentElement.scrollHeight -
         window.innerHeight -
         window.scrollY;
-      isNearBottomRef.current = remaining < 180;
-      if (isNearBottomRef.current) setNewItemsCount(0);
+      const near = remaining < 180;
+      if (isNearBottomRef.current !== near) setReadingHistory(!near);
+      isNearBottomRef.current = near;
+      if (near) setBelowViewport(current => current.length ? [] : current);
     };
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
@@ -316,8 +360,7 @@ export function useSpaceRealtime({
       const isSeen = visibleHeight >= Math.min(rect.height * 0.5, 120);
       if (isSeen && !seenTimer) {
         seenTimer = window.setTimeout(() => {
-          setFirstUnseenEntryId(null);
-          setUnseenMessageCount(0);
+          setUnseen([]);
         }, UNSEEN_READING_DWELL_MS);
       } else if (!isSeen && seenTimer) {
         window.clearTimeout(seenTimer);
@@ -346,6 +389,7 @@ export function useSpaceRealtime({
     let disposed = false;
     let reconciling = false;
     let reconcileAgain = false;
+    let recoveryTimer: ReturnType<typeof setInterval> | undefined;
     const changes = new Map<string, Entry | null>();
     const reconcileEntries = () => {
       if (disposed) return;
@@ -362,6 +406,8 @@ export function useSpaceRealtime({
       }).then(({ data, error }) => {
           if (disposed || error) return;
           if (!data) {
+            clearInterval(recoveryTimer);
+            setIncoming([]);
             setEntries([]);
             onAccessLostRef.current?.();
             return;
@@ -371,12 +417,19 @@ export function useSpaceRealtime({
           onRoomUpdatedRef.current?.(data.space);
           const latest = new Map<string, Entry>((data.entries || []).map((entry: Entry) => [entry.id, entry]));
           changes.forEach((entry, id) => { if (entry) latest.set(id, entry); else latest.delete(id); });
+          deleted.current.forEach(id => latest.delete(id));
           setEntries((current) => {
+            // Keep the same React key across a focus refresh or reconnect.
+            for (const {id, renderKey} of current) {
+              const entry = renderKey && latest.get(id);
+              if (entry) latest.set(id, { ...entry, renderKey });
+            }
+            const uploads = new Set([...latest.values()].map(transferKey));
             const pending = current.filter(
               (entry) =>
                 (entry.isLoading || entry.isError) &&
                 ((entry.id.startsWith("temp-") && !latest.has(entry.id.slice(5))) ||
-                  entry.id.startsWith("placeholder-")),
+                  (entry.id.startsWith("placeholder-") && !uploads.has(transferKey(entry)))),
             );
             const next = [...latest.values(), ...pending].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
             knownEntryIdsRef.current = new Set(next.map((entry) => entry.id));
@@ -391,17 +444,55 @@ export function useSpaceRealtime({
     };
 
     const readiness = connectionRefresh(reconcileEntries);
+    const fallbackReads = new Map<string, ReturnType<typeof setTimeout>>();
+    const receive = (entry: Entry) => {
+      if (disposed || entry.space_id !== space.id || deleted.current.has(entry.id)) return;
+      clearTimeout(fallbackReads.get(entry.id));
+      fallbackReads.delete(entry.id);
+      if (reconciling) changes.set(entry.id, entry);
+      if (!addEntryIfNotExists(entry) || entry.created_by_device_id === currentDeviceId) return;
+      onIncomingMessageRef.current?.();
+      setUnseen(current => [...current, entry.id]);
+      if (document.hidden || !document.hasFocus()) setTabUnreadCount(count => count + 1);
+      if (isNearBottomRef.current) requestAnimationFrame(scrollToBottom);
+      else setBelowViewport(current => [...current, entry.id]);
+    };
+
     const channel = supabase
-      .channel(`space:${space.id}`, {
-        config: { presence: { key: presenceKey } },
+      .channel(`woff-room:${space.id}:${space.access_version ?? 1}`, {
+        config: { private: true, presence: { key: presenceKey } },
       })
       .on("presence", { event: "sync" }, () => {
-        const state = channel.presenceState();
+        if (disposed) return;
+        const state = channel.presenceState<{ transfers?: unknown }>();
         setOnlineCount(Math.max(1, Object.keys(state).length));
+        const next = incomingTransfers(state, presenceKey, space.id);
+        setIncoming(current => current.length === next.length && current.every((e,i) => e.id === next[i].id) ? current : next);
+      })
+      .on("broadcast", { event: "entry_deleted" }, ({ payload }) => {
+        if (disposed || !isTransferId(payload?.id)) return;
+        const id = payload.id;
+        clearTimeout(fallbackReads.get(id));
+        fallbackReads.delete(id);
+        if (reconciling) changes.set(id, null);
+        handleRemoveEntry(id);
+      })
+      .on("broadcast", { event: "entry_inserted" }, ({ payload }) => {
+        // Postgres Changes normally delivers the row first. A private ID signal
+        // covers cold replication workers and large events without broadcasting data.
+        const id = payload?.id;
+        if (disposed || !isTransferId(id) || knownEntryIdsRef.current.has(id)
+          || deleted.current.has(id) || fallbackReads.has(id)) return;
+        fallbackReads.set(id, setTimeout(async () => {
+          fallbackReads.delete(id);
+          if (disposed || knownEntryIdsRef.current.has(id) || deleted.current.has(id)) return;
+          const { data, error } = await supabase.from("entries").select("*")
+            .eq("space_id", space.id).eq("id", id).maybeSingle();
+          if (error) reconcileEntries();
+          else if (data) receive(data as Entry);
+        }, 240));
       })
       .on("system", { event: "*" }, (payload) => {
-        // A channel join can finish before a cold Postgres replication worker.
-        // Recover writes made between the page snapshot and actual readiness.
         if (payload.extension === "postgres_changes" && payload.status === "ok") readiness.replicationReady();
       })
       .on("postgres_changes", {
@@ -409,101 +500,78 @@ export function useSpaceRealtime({
       }, (payload) => {
         const next = payload.new as Partial<Space>;
         const current = roomRef.current;
-        // Ordinary activity on an unlimited room doesn't need a full snapshot.
         if (["slug", "expires_at", "expiry_mode", "code_enabled", "pairing_expires_at", "access_version", "delivery_mode", "name", "welcome_text", "creator_device_id"]
           .some(key => next[key as keyof Space] !== current[key as keyof Space])) reconcileEntries();
       })
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "entries",
-          filter: `space_id=eq.${space.id}`,
-        },
-        (payload) => {
-          const newEntry = payload.new as Entry;
-          if (reconciling) changes.set(newEntry.id, newEntry);
-          const added = addEntryIfNotExists(newEntry);
-          if (!added) return;
-          const isIncoming = newEntry.created_by_device_id !== currentDeviceId;
-          if (isIncoming) {
-            onIncomingMessageRef.current?.();
-            setFirstUnseenEntryId((current) => current || newEntry.id);
-            setUnseenMessageCount((count) => count + 1);
-            if (document.hidden || !document.hasFocus()) {
-              setTabUnreadCount((count) => count + 1);
-            }
-          }
-          if (isNearBottomRef.current) {
-            requestAnimationFrame(scrollToBottom);
-          } else {
-            setNewItemsCount((count) => count + 1);
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "entries",
-          filter: `space_id=eq.${space.id}`,
-        },
-        (payload) => {
-          const updatedEntry = payload.new as Entry;
-          if (reconciling) changes.set(updatedEntry.id, updatedEntry);
-          setEntries((prev) =>
-            prev.map((entry) =>
-              entry.id === updatedEntry.id ? updatedEntry : entry,
-            ),
-          );
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "entries",
-          filter: `space_id=eq.${space.id}`,
-        },
-        (payload) => {
-          const oldEntry = payload.old as { id: string };
-          if (oldEntry && oldEntry.id) {
-            if (reconciling) changes.set(oldEntry.id, null);
-            knownEntryIdsRef.current.delete(oldEntry.id);
-            setEntries((prev) =>
-              prev.filter((entry) => entry.id !== oldEntry.id),
-            );
-          }
-        },
-      );
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "entries", filter: `space_id=eq.${space.id}`,
+      }, payload => receive(payload.new as Entry))
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "entries", filter: `space_id=eq.${space.id}`,
+      }, (payload) => {
+        const updated = payload.new as Entry;
+        if (disposed || deleted.current.has(updated.id)) return;
+        if (reconciling) changes.set(updated.id, updated);
+        setEntries(prev => prev.map(entry => entry.id === updated.id ? { ...entry, ...updated } : entry));
+      });
+
+    const onlineAt = new Date().toISOString();
+    let retryTrack: ReturnType<typeof setTimeout> | undefined;
+    let generation = 0;
+    const track = (active: Transfer[]) => {
+      clearTimeout(retryTrack);
+      const version = ++generation;
+      void channel.track({ online_at: onlineAt, transfers: active }).catch(() => "error").then(status => {
+        if (status !== "ok" && !disposed && generation === version) {
+          retryTrack = setTimeout(() => track(active), 2000);
+        }
+      });
+    };
+    const resume = () => {
+      if (document.visibilityState === "visible" && navigator.onLine && !reconciling) reconcileEntries();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
     const stopJoining = subscribeWithSession(channel, (status) => {
+      if (disposed) return;
       if (status === "SUBSCRIBED") {
+        clearInterval(recoveryTimer);
+        recoveryTimer = undefined;
         setConnectionStatus("connected");
-        void channel.track({ online_at: new Date().toISOString() });
+        transfers.connect(track);
         // Reconcile the initial join and reconnects, replaying concurrent
         // events so a snapshot cannot overwrite newer changes.
         readiness.subscribed();
-      } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+      } else {
+        ++generation;
+        clearTimeout(retryTrack);
+        transfers.connect(undefined);
+        setIncoming([]);
         readiness.reset();
         setConnectionStatus("disconnected");
-      } else {
-        readiness.reset();
-        setConnectionStatus("connecting");
+        // Keep a visible room usable while the socket is reconnecting.
+        recoveryTimer ??= setInterval(resume, 5000);
       }
     });
 
     return () => {
       disposed = true;
+      clearInterval(recoveryTimer);
+      transfers.connect(undefined);
+      clearTimeout(retryTrack);
+      fallbackReads.forEach(clearTimeout);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
       stopJoining();
       readiness.reset();
       void supabase.removeChannel(channel);
     };
   }, [
     space.id,
+    space.access_version,
     currentDeviceId,
+    transfers,
+    handleRemoveEntry,
     addEntryIfNotExists,
     scrollToBottom,
     setEntries,
@@ -511,6 +579,8 @@ export function useSpaceRealtime({
 
   return {
     entries,
+    timeline,
+    startTransfer: transfers.start,
     setEntries,
     handleNewEntry,
     handleReplaceEntry,
@@ -518,10 +588,10 @@ export function useSpaceRealtime({
     handleRemoveEntry,
     connectionStatus,
     onlineCount,
-    newItemsCount,
-    setNewItemsCount,
+    newItemsCount: belowViewport.length,
+    incomingSender: readingHistory ? timeline.find(item => item.incoming)?.created_by_device_id : null,
     firstUnseenEntryId,
-    unseenMessageCount,
+    unseenMessageCount: unseen.length,
     tabUnreadCount,
     scrollToBottom,
   };

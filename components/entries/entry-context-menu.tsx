@@ -69,6 +69,8 @@ export function EntryContextMenu({
   };
 
   const handleDelete = async () => {
+    if (isDeleting) return;
+    setDeleteDialogOpen(false);
     setIsDeleting(true);
     try {
       await deleteEntry(entry.id);
@@ -78,7 +80,6 @@ export function EntryContextMenu({
       toast.error(err instanceof Error ? err.message : "Failed to delete entry");
     } finally {
       setIsDeleting(false);
-      setDeleteDialogOpen(false);
     }
   };
 
@@ -89,12 +90,14 @@ export function EntryContextMenu({
           <Button
             size="icon"
             variant="ghost"
+            disabled={isDeleting}
             onClick={() => setDeleteDialogOpen(true)}
             className="h-7 w-7 rounded-lg text-red-500 hover:text-red-600 hover:bg-red-500/10 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-500/20 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:!opacity-100 transition-all focus:opacity-100"
             title="Delete message"
             aria-label="Delete message"
+            aria-busy={isDeleting}
           >
-            <Trash2 className="h-4 w-4" />
+            {isDeleting ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Trash2 className="h-4 w-4" />}
           </Button>
         )}
 
@@ -126,6 +129,7 @@ export function EntryContextMenu({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  disabled={isDeleting}
                   onClick={() => setDeleteDialogOpen(true)}
                   className="gap-2 text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 focus:bg-red-50 dark:focus:bg-red-950/40 cursor-pointer font-medium"
                 >
@@ -176,11 +180,7 @@ export function EntryContextMenu({
               disabled={isDeleting}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold rounded-xl"
             >
-              {isDeleting ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4 mr-1.5" />
-              )}
+              <Trash2 className="h-4 w-4 mr-1.5" />
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

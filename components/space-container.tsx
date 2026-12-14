@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   forwardRef,
   useState,
   useEffect,
@@ -10,6 +9,9 @@ import {
   useRef,
   useId,
 } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { transferKey } from "@/lib/room-transfers";
+import { displayNameForDevice } from "@/lib/display-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -172,10 +174,13 @@ export function SpaceContainer({
     if (previous.slug !== next.slug) router.replace(`/${next.slug}`);
   }, [router]);
   const [accessLost, setAccessLost] = useState(false);
+  const reduceMotion = useReducedMotion();
   const { playMessageChime } = useSpaceSound();
 
   const {
     entries,
+    timeline,
+    startTransfer,
     handleNewEntry,
     handleReplaceEntry,
     handleUpdateEntry,
@@ -183,6 +188,7 @@ export function SpaceContainer({
     connectionStatus,
     onlineCount,
     newItemsCount,
+    incomingSender,
     firstUnseenEntryId,
     unseenMessageCount,
     scrollToBottom,
@@ -200,7 +206,7 @@ export function SpaceContainer({
   useEffect(() => {
     if (firstUnseenEntryId) setDividerId(firstUnseenEntryId);
   }, [firstUnseenEntryId]);
-  const hasPosted = entries.length > 0;
+  const hasPosted = timeline.length > 0;
   const [keepInitialComposerDuringUpload, setKeepInitialComposerDuringUpload] =
     useState(false);
   const [copied, setCopied] = useState(false);
@@ -417,7 +423,8 @@ export function SpaceContainer({
     if (minutes < 1440) return `${Math.ceil(minutes / 60)}h left`;
     return `${Math.ceil(minutes / 1440)}d left`;
   }, [clientNow, effectiveExpiry, space.expiry_mode]);
-  const showCenteredComposer = canPost && (!hasPosted || keepInitialComposerDuringUpload);
+  const showCenteredComposer = canPost && (!hasPosted || (keepInitialComposerDuringUpload &&
+    timeline.every(item => item.id.startsWith("placeholder-"))));
 
   const handleComposerUploadStateChange = useCallback(
     (active: boolean) => {
@@ -838,16 +845,24 @@ export function SpaceContainer({
               </p>
             </section>
           )}
-          {hasPosted && !showCenteredComposer && (
-            <div className="mx-auto w-full max-w-2xl space-y-6 py-8">
-              {entries.map((entry) => (
-                <Fragment key={entry.id}>
+          <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 py-8 empty:hidden">
+            <AnimatePresence initial={false} mode="popLayout">
+              {!showCenteredComposer && timeline.map((entry) => (
+                <motion.div
+                  key={transferKey(entry) ?? entry.renderKey ?? entry.id}
+                  layout={reduceMotion ? false : "position"}
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: reduceMotion ? 0 : -6, scale: reduceMotion ? 1 : 0.98, pointerEvents: "none" }}
+                  transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
                   {entry.id === (firstUnseenEntryId || dividerId) && (
                     <UnreadDivider count={firstUnseenEntryId ? unseenMessageCount : 0} onExit={() => setDividerId(null)} />
                   )}
                   <EntryCard
                     canWrite={canPost}
                     entry={entry}
+                    startTransfer={startTransfer}
                     spaceSlug={space.slug}
                     currentDeviceId={currentDeviceId || null}
                     onDelete={handleRemoveEntry}
@@ -855,10 +870,10 @@ export function SpaceContainer({
                     onReplace={handleReplaceEntry}
                     onNewEntry={handleNewEntry}
                   />
-                </Fragment>
+                </motion.div>
               ))}
-            </div>
-          )}
+            </AnimatePresence>
+          </div>
 
           {canPost && (
             <div className={showCenteredComposer ? styles.center : styles.dock}>
@@ -871,6 +886,7 @@ export function SpaceContainer({
                   onReplaceEntry={handleReplaceEntry}
                   onRemoveEntry={handleRemoveEntry}
                   onUploadStateChange={handleComposerUploadStateChange}
+                  startTransfer={startTransfer}
                   currentDeviceId={currentDeviceId}
                   centered={showCenteredComposer}
                 />
@@ -892,13 +908,14 @@ export function SpaceContainer({
         </div>
       </main>
 
-      {newItemsCount > 0 && (
+      {(newItemsCount > 0 || incomingSender) && (
         <Button
           onClick={scrollToBottom}
           className="fixed left-[calc((100%+var(--rail))/2)] top-[76px] z-40 flex h-auto -translate-x-1/2 items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background shadow-md"
         >
           <ArrowDown className="h-3.5 w-3.5" />
-          {newItemsCount} new {newItemsCount === 1 ? "item" : "items"}
+          {incomingSender ? `${displayNameForDevice(incomingSender)} is sending…` :
+            `${newItemsCount} new ${newItemsCount === 1 ? "item" : "items"}`}
         </Button>
       )}
 

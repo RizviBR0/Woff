@@ -37,6 +37,18 @@ $$;
 create table public.device_sessions(id uuid);
 create table public.views(id uuid);
 create publication supabase_realtime;
+-- Only the database boundary of Realtime is simulated in this fixture.
+create schema realtime;
+create table realtime.messages(topic text, extension text, event text, payload jsonb, private boolean);
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to authenticated;
+grant select, insert on realtime.messages to authenticated;
+create function realtime.topic() returns text language sql stable as $$
+  select current_setting('realtime.topic', true);
+$$;
+create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$
+  insert into realtime.messages(payload,event,topic,private,extension) values($1,$2,$3,$4,'broadcast');
+$$;
 create table cron.job(jobid bigserial primary key,jobname text,schedule text,command text);
 create function cron.schedule(text,text,text) returns bigint language sql as $$
   insert into cron.job(jobname,schedule,command) values($1,$2,$3) returning jobid;
