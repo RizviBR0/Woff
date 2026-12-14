@@ -1,13 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Check,
-  Copy,
   KeyRound,
   Loader2,
-  Link2,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { deleteSpace, recoverSpace, recordRoomEvent, type Space } from "@/lib/actions";
+import { deleteSpace, recoverSpace, type Space } from "@/lib/actions";
 import {
   readBrowserValue,
   rememberSpaceOwnership,
@@ -32,7 +29,6 @@ interface SpaceModalsProps {
   space: Space;
   shareModalOpen: boolean;
   setShareModalOpen: (open: boolean) => void;
-  shareUrl: string;
   sharingControls: ReactNode;
   settingsContent: ReactNode;
   deleteDialogOpen: boolean;
@@ -47,7 +43,6 @@ export function SpaceModals({
   space,
   shareModalOpen,
   setShareModalOpen,
-  shareUrl,
   sharingControls,
   settingsContent,
   deleteDialogOpen,
@@ -58,39 +53,10 @@ export function SpaceModals({
   setMobileSettingsOpen,
 }: SpaceModalsProps) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState("");
   const [isRecovering, setIsRecovering] = useState(false);
   const shareDialogRef = useRef<HTMLDivElement>(null);
-  const linkInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => { setCopied(false); }, [shareUrl, shareModalOpen]);
-
-  useEffect(() => {
-    return () => {
-      if (copiedTimerRef.current) {
-        clearTimeout(copiedTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      void recordRoomEvent(space.id, "share_initiated");
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      copiedTimerRef.current = setTimeout(() => {
-        setCopied(false);
-        copiedTimerRef.current = null;
-      }, 2000);
-    } catch {
-      linkInput.current?.select();
-      toast.error("Copy the selected invitation link manually.");
-    }
-  };
 
   const handleDeleteSpace = async () => {
     setIsDeleting(true);
@@ -151,38 +117,14 @@ export function SpaceModals({
             event.preventDefault();
             shareDialogRef.current?.focus({ preventScroll: true });
           }}
-          className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] min-w-0 max-w-[488px] flex-col gap-0 overflow-hidden rounded-[22px] bg-card p-0 text-card-foreground shadow-2xl outline-none [&>button:last-child]:right-3 [&>button:last-child]:top-3 [&>button:last-child]:grid [&>button:last-child]:size-10 [&>button:last-child]:place-items-center [&>button:last-child]:rounded-xl [&>button:last-child]:hover:bg-muted sm:[&>button:last-child]:right-4 sm:[&>button:last-child]:top-4">
-          <DialogHeader className="shrink-0 px-5 pb-4 pt-5 text-left sm:px-6 sm:pb-5 sm:pt-6">
+          className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] min-w-0 max-w-[528px] flex-col gap-0 overflow-hidden rounded-[22px] bg-card p-0 text-card-foreground shadow-2xl outline-none motion-reduce:!animate-none [&>button:last-child]:right-2.5 [&>button:last-child]:top-2 [&>button:last-child]:grid [&>button:last-child]:size-11 [&>button:last-child]:place-items-center [&>button:last-child]:rounded-xl [&>button:last-child]:hover:bg-muted sm:[&>button:last-child]:right-3.5 sm:[&>button:last-child]:top-2.5">
+          <DialogHeader className="shrink-0 px-4 py-4 pr-14 text-left sm:pl-6 sm:pt-5">
             <DialogTitle className="text-xl font-semibold tracking-tight">Share room</DialogTitle>
             <DialogDescription className="sr-only">
               Copy the invitation link or scan the QR code to join this room.
             </DialogDescription>
           </DialogHeader>
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-2 sm:px-6">
-            <div className="flex items-center gap-2 py-1">
-              <div className="relative min-w-0 flex-1">
-                <Link2 aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="space-share-link"
-                  aria-label="Invitation link"
-                  ref={linkInput}
-                  readOnly
-                  value={shareUrl}
-                  onFocus={(event) => event.currentTarget.select()}
-                  className="h-11 min-w-0 truncate rounded-xl bg-muted/60 pl-9 text-[13px] shadow-none focus:text-clip"
-                />
-              </div>
-              <Button
-                variant="primary"
-                type="button"
-                onClick={handleCopyLink}
-                className="h-11 w-[108px] shrink-0 gap-2 px-2 text-[13px] sm:w-[120px] sm:text-sm"
-                aria-live="polite"
-              >
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-                {copied ? "Copied" : "Copy link"}
-              </Button>
-            </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-2 [scrollbar-width:thin] sm:px-6">
             {sharingControls}
           </div>
         </DialogContent>

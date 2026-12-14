@@ -223,7 +223,7 @@ export function CustomDateTimePicker({
   };
 
   return (
-    <div className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-3 sm:p-4 dark:border-white/[0.07] dark:bg-white/[0.02]">
+    <div className="space-y-2.5">
       {/* Quick shortcuts */}
       <div className="grid grid-cols-3 gap-1.5">
         <button
@@ -426,7 +426,7 @@ export function CustomDateTimePicker({
         </div>
 
         {/* Quick time shortcut chips */}
-        <div className="mt-2 grid grid-cols-3 gap-1 text-[10px]">
+        <div className="mt-2 grid grid-cols-3 gap-1 text-xs">
           <button
             type="button"
             disabled={isBusy}
@@ -466,7 +466,7 @@ export function CustomDateTimePicker({
         </div>
       </div>
 
-      {/* Human Summary Banner */}
+      {/* Selected closing time */}
       <div
         aria-live="polite"
         className={`flex flex-col gap-1 rounded-xl p-3 text-xs ${
@@ -497,7 +497,8 @@ export function CustomDateTimePicker({
           if (computedDate.getTime() <= Date.now()) return;
           void onApply(computedDate.toISOString());
         }}
-        className="h-10 w-full rounded-xl bg-[#ff5a00] text-xs font-semibold text-white hover:bg-[#e85100]"
+        variant="primary"
+        className="h-11 w-full text-sm"
       >
         {isBusy ? "Saving limit..." : "Apply this time limit"}
       </Button>

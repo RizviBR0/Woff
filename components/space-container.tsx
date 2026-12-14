@@ -66,7 +66,7 @@ import styles from "./room.module.css";
 
 const RoomSharingControls = dynamic(
   () => import("./space/room-sharing-controls").then(module => module.RoomSharingControls),
-  { loading: () => <p role="status">Loading sharing controls…</p> },
+  { loading: () => <div role="status" className="flex min-h-56 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 size={16} className="motion-safe:animate-spin" />Loading invitation…</div> },
 );
 function warmSharingControls() {
   void import("./space/room-sharing-controls").catch(() => undefined);
@@ -907,7 +907,6 @@ export function SpaceContainer({
         space={space}
         shareModalOpen={shareModalOpen}
         setShareModalOpen={setShareModalOpen}
-        shareUrl={shareUrl}
         sharingControls={
           shareModalOpen && <RoomSharingControls
             space={space}

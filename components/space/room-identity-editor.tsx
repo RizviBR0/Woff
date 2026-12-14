@@ -8,8 +8,9 @@ import { isValidRoomSlug, normalizeRoomSlug, ROOM_SLUG_MAX_LENGTH, suggestRoomSl
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function RoomIdentityEditor({ space, onSave, onCancel }: {
+export function RoomIdentityEditor({ space, onSave, onCancel, inDialog = false }: {
   space: Pick<Space, "slug" | "name" | "title">;
+  inDialog?: boolean;
   onSave: (name: string, slug: string) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -58,8 +59,11 @@ export function RoomIdentityEditor({ space, onSave, onCancel }: {
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
       <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" size="sm" disabled={!validName || !validSlug}>{busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}{busy ? "Saving…" : "Save room"}</Button>
+        <Button type="button" variant="outline" size="sm" className={inDialog ? "h-11 rounded-xl" : undefined} onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" variant={inDialog ? "primary" : "default"} className={inDialog ? "h-11 rounded-xl px-4 text-sm" : undefined} disabled={!validName || !validSlug}>
+          {busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          {busy ? "Saving…" : "Save room"}
+        </Button>
       </div>
     </fieldset>
   </form>;

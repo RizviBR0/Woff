@@ -11,14 +11,14 @@ export function RoomQr({ url }: { url: string }) {
   useEffect(() => {
     let cancelled = false;
     import("qrcode")
-      .then((qr) => qr.toDataURL(url, { width: 640, margin: 4 }))
+      .then((qr) => qr.toDataURL(url, { scale: 16, margin: 4 }))
       .then((data) => { if (!cancelled) setImage(data); })
       .catch(() => { if (!cancelled) setImage(null); });
     return () => { cancelled = true; };
   }, [url]);
 
   if (image === null) {
-    return <p role="status" className="w-28 text-xs text-muted-foreground">QR unavailable. Use the invitation link.</p>;
+    return <p role="status" className="text-center text-xs text-muted-foreground">QR unavailable. Use the invitation link.</p>;
   }
 
   return (
@@ -28,14 +28,14 @@ export function RoomQr({ url }: { url: string }) {
           type="button"
           aria-label="Enlarge room QR code"
           disabled={!image}
-          className="group flex w-[96px] shrink-0 flex-col items-center gap-1.5 rounded-xl min-[380px]:w-[116px] sm:w-32"
+          className="group flex w-full flex-col items-center gap-1.5 rounded-xl focus-visible:outline-offset-4"
         >
-          <span className="grid aspect-square w-full place-items-center overflow-hidden rounded-xl border border-black/10 bg-white transition-colors group-hover:border-orange-500">
+          <span className="grid aspect-square w-full place-items-center overflow-hidden rounded-[10px] bg-white shadow-sm ring-1 ring-black/10 transition-shadow group-hover:ring-orange-500">
             {image ? (
-              <Image src={image} alt="Scan to join this room" width={128} height={128} unoptimized />
+              <Image src={image} alt="Scan to join this room" width={147} height={147} className="w-full [image-rendering:pixelated]" unoptimized />
             ) : <Loader2 className="size-5 animate-spin text-zinc-700" />}
           </span>
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground group-hover:text-foreground">
+          <span className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground group-hover:text-foreground min-[380px]:text-xs">
             Scan to join <Maximize2 size={12} aria-hidden />
           </span>
         </button>
