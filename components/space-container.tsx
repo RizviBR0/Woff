@@ -46,7 +46,7 @@ import { PaperPlane } from "./paper-plane";
 import { EntryCard, type Entry } from "./entry-card";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { ProBadge } from "@/components/pro-badge";
 import {
   Popover,
   PopoverContent,
@@ -559,9 +559,7 @@ export function SpaceContainer({
                 />
               </Link>
               {isPro && (
-                <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">
-                  PRO
-                </Badge>
+                <ProBadge />
               )}
             </div>
           ) : null}
@@ -773,7 +771,7 @@ export function SpaceContainer({
               >
                 <div className="flex items-center justify-between gap-3">
                   <h2 id={roomDetailsId} className="text-xs font-medium text-muted-foreground">Room details</h2>
-                  {isPro && <Badge variant="outline" className="rounded-md border-orange-500/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-800 dark:text-orange-300">PRO</Badge>}
+                  {isPro && <ProBadge />}
                 </div>
                 <p dir="auto" className="mt-2 text-base font-semibold leading-relaxed [overflow-wrap:anywhere]">{roomName}</p>
                 <div className="mt-4 flex items-center justify-between gap-3 text-xs">

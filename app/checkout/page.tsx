@@ -1,3 +1,4 @@
+import { ProBadge } from "@/components/pro-badge";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Check, CreditCard, LockKeyhole } from "lucide-react";
@@ -57,7 +58,7 @@ export default async function CheckoutPage() {
 
           <aside className="self-start overflow-hidden rounded-2xl border bg-card shadow-sm lg:mt-1">
             <div className="border-b bg-muted/30 px-6 py-5 sm:px-8">
-              <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Your plan</h2><span className="rounded-md bg-orange-500/10 px-2.5 py-1 text-xs font-semibold text-orange-600 dark:text-orange-400">PRO</span></div>
+              <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Your plan</h2><ProBadge /></div>
             </div>
             <div className="px-6 py-7 sm:px-8">
               <div className="flex items-end gap-2"><span className="text-5xl font-semibold tracking-tight">${config.proPriceUsd}</span><span className="pb-1 text-sm text-muted-foreground">USD / month</span></div>

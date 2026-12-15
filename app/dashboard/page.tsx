@@ -3,6 +3,8 @@ import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
 import { getSenderDashboard } from "@/lib/dashboard-actions";
 import { SenderDashboardClient } from "./sender-dashboard-client";
+import { readWoffSession } from "@/lib/auth/session";
+import { DashboardProfile } from "./dashboard-profile";
 import { DashboardShell } from "./dashboard-shell";
 import styles from "./dashboard.module.css";
 
@@ -31,5 +33,16 @@ export default async function DashboardPage() {
       <Link href="/" className={styles.quietLink}>Keep sharing as a guest</Link>
     </section></DashboardShell>;
   }
-  return <DashboardShell><SenderDashboardClient initial={dashboard} serverNow={Date.now()} /></DashboardShell>;
+  const session = await readWoffSession();
+  return (
+    <DashboardShell profile={
+      <DashboardProfile
+        name={session?.user.name || ""}
+        email={session?.user.email || ""}
+        template={dashboard.is_pro ? dashboard.template ?? {} : null}
+      />
+    }>
+      <SenderDashboardClient initial={dashboard} serverNow={Date.now()} />
+    </DashboardShell>
+  );
 }

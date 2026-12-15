@@ -1,0 +1,28 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid rgb(241 104 25 / 36%);
+  border-radius: 8px;
+  background: linear-gradient(115deg, #ff8c131f, #ff550008);
+  color: #9e3905;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 17px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+:global(.dark) .badge { color: #ffc088; }
+.badge svg {
+  filter: drop-shadow(0 0 4px #ff730066);
+  transform-origin: 50% 95%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge svg { animation: flicker 2.6s ease-in-out infinite; }
+}
+@keyframes flicker {
+  20%, 65% { transform: scale(.95, 1.07) skewX(-4deg); }
+  31%, 80% { transform: scale(1.04, .93) skewX(3deg); }
+}

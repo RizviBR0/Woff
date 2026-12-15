@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock3,
-  Cloud,
   FolderKanban,
   HardDrive,
   Hash,
@@ -22,7 +21,6 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Radio,
   Search,
   Settings2,
   Trash2,
@@ -49,7 +47,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { SettingsFields } from "./settings-fields";
+import { ProBadge } from "@/components/pro-badge";
 import { formatAccountBytes } from "@/lib/account-helpers";
 import { useClientNow } from "@/lib/hooks/use-client-now";
 import { roomExpiryTimestamp } from "@/lib/utils";
@@ -65,7 +64,6 @@ import {
 import {
   updateHandoffRoom,
   updateRoomIdentity,
-  saveHandoffTemplate,
   type HandoffTemplate,
   type SenderDashboard,
 } from "@/lib/dashboard-actions";
@@ -79,13 +77,6 @@ import { isLegacyRoomSlug } from "@/lib/room-slug";
 import styles from "./dashboard.module.css";
 
 const PAGE_SIZE = 8;
-
-const defaultTemplate: HandoffTemplate = {
-  name: "Project handoff",
-  welcome_text: "Please review the delivery notes and download your files before the room expires.",
-  delivery_mode: "read_only",
-  retention_days: 7,
-};
 
 function roomIsActive(room: Space, now: number) {
   const deadline = roomExpiryTimestamp(room);
@@ -111,72 +102,6 @@ function RoomTableDate({ value, local, caption }: { value: string; local: boolea
         {!local && " UTC"}
       </span>
     </time>
-  );
-}
-
-function SettingsFields({
-  value,
-  onChange,
-  template = false,
-}: {
-  value: HandoffTemplate;
-  onChange: (value: HandoffTemplate) => void;
-  template?: boolean;
-}) {
-  return (
-    <div className={styles.settingsFields}>
-      <label>
-        Room name
-        <Input
-          value={value.name}
-          maxLength={120}
-          onChange={(event) => onChange({ ...value, name: event.target.value })}
-        />
-      </label>
-      <label>
-        Welcome instructions
-        <Textarea
-          className="min-h-28"
-          value={value.welcome_text}
-          maxLength={5000}
-          onChange={(event) => onChange({ ...value, welcome_text: event.target.value })}
-        />
-      </label>
-      <div className={styles.settingsRow}>
-        <label>
-          Delivery mode
-          <select
-            value={value.delivery_mode}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                delivery_mode: event.target.value as HandoffTemplate["delivery_mode"],
-              })
-            }
-          >
-            <option value="read_only">Read-only recipients</option>
-            <option value="collaborative">Recipients can post</option>
-          </select>
-        </label>
-        {template && (
-          <label>
-            Default time limit
-            <select
-              value={value.retention_days}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  retention_days: Number(event.target.value) as 7 | 30,
-                })
-              }
-            >
-              <option value={7}>7 days</option>
-              <option value={30}>30 days</option>
-            </select>
-          </label>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -218,7 +143,7 @@ function RoomSettingsForm({
     setBusy(true);
     try {
       await updateHandoffRoom(room.id, settings);
-      toast.success("Handoff settings saved");
+      toast.success("Room settings saved");
       onSaved();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Unable to save settings");
@@ -279,13 +204,9 @@ export function SenderDashboardClient({
   const router = useRouter();
   const clientNow = useClientNow(15_000);
   const now = clientNow ?? serverNow;
-  const [template, setTemplate] = useState<HandoffTemplate>({
-    ...defaultTemplate,
-    ...initial.template,
-  });
+
   const [busy, setBusy] = useState<string | null>(null);
   const operationPending = useRef(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
   const [viewTab, setViewTab] = useState<"all" | "active" | "expired">("all");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -308,10 +229,6 @@ export function SenderDashboardClient({
   const [optimisticModes, setOptimisticModes] = useState<
     Record<string, "collaborative" | "read_only">
   >({});
-
-  useEffect(() => {
-    setTemplate({ ...defaultTemplate, ...initial.template });
-  }, [initial.template]);
 
   useEffect(() => {
     setOptimisticModes({});
@@ -420,12 +337,10 @@ export function SenderDashboardClient({
   const chargedBytes =
     Math.max(0, Number(initial.storage_used_bytes) || 0) +
     Math.max(0, Number(initial.reserved_bytes) || 0);
-  const storagePercent =
-    initial.storage_limit_bytes > 0
-      ? Math.min(100, Math.round((chargedBytes / initial.storage_limit_bytes) * 100))
-      : 0;
-  const remainingBytes = Math.max(0, (initial.storage_limit_bytes || 0) - chargedBytes);
-  const freePercent = Math.max(0, 100 - storagePercent);
+  const proLimit = initial.is_pro && initial.active_room_limit > 0;
+  const used = chargedBytes < 1024 ** 2
+    ? chargedBytes ? Math.ceil(chargedBytes / 1024) + " KiB" : "0 B"
+    : formatAccountBytes(chargedBytes);
 
   const roomToDelete = useMemo(() => {
     return initial.rooms.find((r) => r.id === confirmDeleteId) || null;
@@ -447,7 +362,7 @@ export function SenderDashboardClient({
 
   const createRoom = () =>
     void run("create", async () => {
-      const room = await createSpace(initial.is_pro ? "project-handoff" : undefined);
+      const room = await createSpace();
       rememberSpaceOwnership(room);
       router.push(`/${room.slug}`);
     });
@@ -483,7 +398,7 @@ export function SenderDashboardClient({
         : "collaborative";
     if (effectiveMode === targetMode) return;
     if (!initial.is_pro) {
-      toast.info("Read-only handoff is a Pro feature", {
+      toast.info("View-only access is a Pro feature", {
         description: "Upgrade to Pro to customize delivery and access modes for your rooms.",
         action: {
           label: "View Pro",
@@ -572,207 +487,36 @@ export function SenderDashboardClient({
   return (
     <div className={styles.workspace}>
       <header className={styles.header}>
-        <div>
-          <div className={styles.titleRow}>
-            <h1>Your rooms</h1>
-            <span className={styles.planBadge}>{initial.is_pro ? "Pro" : "Free"}</span>
-          </div>
-          <p className={styles.subtitle}>Manage your rooms and shared files.</p>
+        <div className={styles.titleRow}>
+          <h1>Your rooms</h1>
+          {initial.is_pro && <ProBadge />}
         </div>
-        <div className={styles.headerActions}>
-          <Link href="/pricing/proof" className={styles.accountLink}>Order approvals</Link>
-          <Link href="/account" className={styles.accountLink}>
-            <Settings2 size={16} aria-hidden="true" />
-            Account
-          </Link>
-          <button
-            type="button"
-            className={`cta-button-glow ${styles.createButton}`}
-            disabled={busy !== null}
-            onClick={createRoom}
-          >
-            {busy === "create" ? (
-              <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden="true" />
-            ) : (
-              <Plus size={17} aria-hidden="true" />
-            )}
-            {busy === "create"
-              ? "Creating…"
-              : initial.is_pro
-              ? "Create from template"
-              : "Create room"}
-          </button>
-        </div>
+        <Button variant="primary" className={styles.createButton} onClick={createRoom} disabled={busy !== null}>
+          {busy === "create" ? <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden /> : <Plus size={17} aria-hidden />}
+          {busy === "create" ? "Creating…" : "Create room"}
+        </Button>
       </header>
 
-      <section className={styles.summary} aria-label="Room and storage summary">
-        {/* Card 1: Total Rooms */}
-        <div className={styles.summaryCard}>
-          <div className={styles.cardHeader}>
-            <div className={`${styles.cardIconBox} ${styles.iconBoxOrange}`}>
-              <FolderKanban size={20} aria-hidden="true" />
-            </div>
-            <div className={styles.cardHeaderText}>
-              <span className={styles.cardTitle}>Total Rooms</span>
-              <span className={styles.cardSubtitle} title="All created handoff spaces">
-                All handoff spaces
-              </span>
+      <section className={styles.usage} aria-label="Plan usage">
+        {proLimit && (
+          <div>
+            <span><FolderKanban size={16} aria-hidden /> Pro rooms &amp; proofs</span>
+            <strong>{initial.active_room_count} <span>of {initial.active_room_limit}</span></strong>
+            <div className={styles.slots} aria-hidden>
+              {Array.from({ length: initial.active_room_limit }, (_, i) => (
+                <i key={i} data-used={i < initial.active_room_count} />
+              ))}
             </div>
           </div>
-          <div className={styles.cardBody}>
-            <span className={styles.cardMetricValue}>{initial.rooms.length}</span>
-            <span className={`${styles.cardBadge} ${styles.cardBadgeGreen}`}>
-              <Check size={11} strokeWidth={2.5} aria-hidden="true" />
-              {activeRooms.length} active
-            </span>
-          </div>
-        </div>
-
-        {/* Card 2: Active Rooms */}
-        <div className={styles.summaryCard}>
-          <div className={styles.cardHeader}>
-            <div className={`${styles.cardIconBox} ${styles.iconBoxEmerald}`}>
-              <Radio size={20} aria-hidden="true" />
-            </div>
-            <div className={styles.cardHeaderText}>
-              <span className={styles.cardTitle}>Active Rooms</span>
-              <span className={styles.cardSubtitle} title="Open to recipients right now">
-                Open to recipients
-              </span>
-            </div>
-          </div>
-          <div className={styles.cardBody}>
-            <span className={styles.cardMetricValue}>{activeRooms.length}</span>
-            {initial.is_pro ? (
-              <span className={`${styles.cardBadge} ${styles.cardBadgePro}`}>
-                {initial.active_room_count} / {initial.active_room_limit} slots
-              </span>
-            ) : initial.rooms.length === 0 ? (
-              <span className={`${styles.cardBadge} ${styles.cardBadgeMuted}`}>
-                No rooms yet
-              </span>
-            ) : expiredRooms.length > 0 ? (
-              <span className={`${styles.cardBadge} ${styles.cardBadgeMuted}`}>
-                {expiredRooms.length} expired
-              </span>
-            ) : (
-              <span className={`${styles.cardBadge} ${styles.cardBadgeGreen}`}>
-                <span className={styles.badgeDot} aria-hidden="true" />
-                100% active
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Card 3: Storage Used */}
-        <div className={styles.summaryCard}>
-          <div className={styles.cardHeader}>
-            <div className={`${styles.cardIconBox} ${styles.iconBoxAmber}`}>
-              <HardDrive size={20} aria-hidden="true" />
-            </div>
-            <div className={styles.cardHeaderText}>
-              <span className={styles.cardTitle}>Storage Used</span>
-              <span
-                className={styles.cardSubtitle}
-                title={`Of ${formatAccountBytes(initial.storage_limit_bytes)} quota`}
-              >
-                Of {formatAccountBytes(initial.storage_limit_bytes)} quota
-              </span>
-            </div>
-          </div>
-          <div className={styles.cardBody}>
-            <span className={styles.cardMetricValue}>
-              {formatAccountBytes(chargedBytes)}
-            </span>
-            <span className={`${styles.cardBadge} ${styles.cardBadgeOrange}`}>
-              {storagePercent}% used
-            </span>
-          </div>
-        </div>
-
-        {/* Card 4: Storage Left / Capacity */}
-        <div className={styles.summaryCard}>
-          <div className={styles.cardHeader}>
-            <div className={`${styles.cardIconBox} ${styles.iconBoxSky}`}>
-              <Cloud size={20} aria-hidden="true" />
-            </div>
-            <div className={styles.cardHeaderText}>
-              <span className={styles.cardTitle}>Storage Left</span>
-              <span className={styles.cardSubtitle} title="Available upload capacity">
-                Available space
-              </span>
-            </div>
-          </div>
-          <div className={styles.cardBody}>
-            <span className={styles.cardMetricValue}>
-              {formatAccountBytes(remainingBytes)}
-            </span>
-            <span className={`${styles.cardBadge} ${styles.cardBadgeSky}`}>
-              {freePercent}% free
-            </span>
+        )}
+        <div>
+          <span><HardDrive size={16} aria-hidden /> Storage</span>
+          <strong>{used} <span>of {formatAccountBytes(initial.storage_limit_bytes)}</span></strong>
+          <div className={styles.capacity} aria-hidden>
+            <i style={{ width: Math.min(100, chargedBytes / Math.max(1, initial.storage_limit_bytes) * 100) + "%" }} />
           </div>
         </div>
       </section>
-
-      {initial.is_pro && (
-        <div className={styles.templateBar}>
-          <span>
-            <Settings2 size={16} aria-hidden="true" />
-            Handoff template
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy !== null}
-            aria-expanded={templateOpen}
-            onClick={() => {
-              if (templateOpen) {
-                setTemplate({ ...defaultTemplate, ...initial.template });
-              }
-              setTemplateOpen(!templateOpen);
-            }}
-          >
-            {templateOpen ? "Close template" : "Edit template"}
-          </Button>
-        </div>
-      )}
-
-      {templateOpen && initial.is_pro && (
-        <form
-          className={styles.templatePanel}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run("template", async () => {
-              setTemplate(await saveHandoffTemplate(template));
-              toast.success("Reusable template saved");
-              setTemplateOpen(false);
-              router.refresh();
-            });
-          }}
-        >
-          <h2>Your handoff template</h2>
-          <p className={styles.settingsNote}>Default settings for your next rooms.</p>
-          <fieldset disabled={busy !== null}>
-            <SettingsFields value={template} onChange={setTemplate} template />
-            <div className={styles.formActions}>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setTemplate({ ...defaultTemplate, ...initial.template });
-                  setTemplateOpen(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit">
-                {busy === "template" ? "Saving…" : "Save template"}
-              </Button>
-            </div>
-          </fieldset>
-        </form>
-      )}
 
       <section aria-label="Your rooms" className={styles.roomsSection}>
         {/* Top Controls Toolbar */}
@@ -974,9 +718,11 @@ export function SenderDashboardClient({
                           </td>
                           <td className={styles.identityCell}>
                             <div className={styles.roomCell}>
-                              <Link href={`/${room.slug}`} className={styles.tableRoomName} title={name} aria-label={`Open ${roomLabel}`} dir="auto">
-                                {name}
-                              </Link>
+                              {active ? (
+                                <Link href={`/${room.slug}`} className={styles.tableRoomName} title={name} aria-label={`Open ${roomLabel}`} dir="auto">
+                                  {name}
+                                </Link>
+                              ) : <span className={styles.tableRoomName} dir="auto">{name}</span>}
                               <div className={styles.roomMeta}>
                                   <span
                                     className={`${styles.roomCode} ${
@@ -1011,87 +757,85 @@ export function SenderDashboardClient({
                             </span>
                           </td>
                           <td className={styles.accessCell} data-label="Access">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  disabled={updatingModeId === room.id || busy !== null || !active}
-                                  className={styles.modeBadgeButton}
-                                  title={
-                                    active
-                                      ? "Click to change access mode"
-                                      : "Access mode is locked for expired room"
-                                  }
-                                  aria-label={`Change access mode for ${roomLabel}. Currently ${
-                                    effectiveDeliveryMode === "read_only"
-                                      ? "Read-only"
-                                      : "Collaborative"
-                                  }`}
+                            {active ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    disabled={updatingModeId === room.id || busy !== null}
+                                    className={styles.modeBadgeButton}
+                                    title="Change guest access"
+                                    aria-label={`Change access mode for ${roomLabel}. Currently ${
+                                      effectiveDeliveryMode === "read_only"
+                                        ? "Read-only"
+                                        : "Collaborative"
+                                    }`}
+                                  >
+                                    {updatingModeId === room.id ? (
+                                      <Loader2 size={12} className="animate-spin text-[#ff5a00]" aria-hidden="true" />
+                                    ) : effectiveDeliveryMode === "read_only" ? (
+                                      <LockKeyhole size={13} aria-hidden="true" />
+                                    ) : (
+                                      <Users size={13} aria-hidden="true" />
+                                    )}
+                                    <span>
+                                      {effectiveDeliveryMode === "read_only"
+                                        ? "Read-only"
+                                        : "Collaborative"}
+                                    </span>
+                                    {active && (
+                                      <ChevronDown
+                                        size={11}
+                                        className={styles.modeChevron}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="start"
+                                  className="w-60 p-1.5 rounded-xl border border-border bg-popover shadow-xl z-50"
                                 >
-                                  {updatingModeId === room.id ? (
-                                    <Loader2 size={12} className="animate-spin text-[#ff5a00]" aria-hidden="true" />
-                                  ) : effectiveDeliveryMode === "read_only" ? (
-                                    <LockKeyhole size={13} aria-hidden="true" />
-                                  ) : (
-                                    <Users size={13} aria-hidden="true" />
-                                  )}
-                                  <span>
-                                    {effectiveDeliveryMode === "read_only"
-                                      ? "Read-only"
-                                      : "Collaborative"}
-                                  </span>
-                                  {active && (
-                                    <ChevronDown
-                                      size={11}
-                                      className={styles.modeChevron}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent
-                                align="start"
-                                className="w-60 p-1.5 rounded-xl border border-border bg-popover shadow-xl z-50"
-                              >
-                                <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1.5">
-                                  Change access mode
-                                </DropdownMenuLabel>
-                                <DropdownMenuItem
-                                  onClick={() => void handleSetAccessMode(room, "collaborative")}
-                                  className="flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition hover:bg-accent"
-                                >
-                                  <Users className="h-4 w-4 mt-0.5 text-orange-500 shrink-0" aria-hidden="true" />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                                      <span>Collaborative</span>
-                                      {effectiveDeliveryMode !== "read_only" && (
-                                        <Check className="h-3.5 w-3.5 text-[#ff5a00]" aria-hidden="true" />
-                                      )}
+                                  <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1.5">
+                                    Change access mode
+                                  </DropdownMenuLabel>
+                                  <DropdownMenuItem
+                                    onClick={() => void handleSetAccessMode(room, "collaborative")}
+                                    className="flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition hover:bg-accent"
+                                  >
+                                    <Users className="h-4 w-4 mt-0.5 text-orange-500 shrink-0" aria-hidden="true" />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                                        <span>Collaborative</span>
+                                        {effectiveDeliveryMode !== "read_only" && (
+                                          <Check className="h-3.5 w-3.5 text-[#ff5a00]" aria-hidden="true" />
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                                        Recipients can post files & notes
+                                      </p>
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                                      Recipients can post files & notes
-                                    </p>
-                                  </div>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => void handleSetAccessMode(room, "read_only")}
-                                  className="flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition hover:bg-accent"
-                                >
-                                  <LockKeyhole className="h-4 w-4 mt-0.5 text-orange-500 shrink-0" aria-hidden="true" />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                                      <span>Read-only</span>
-                                      {effectiveDeliveryMode === "read_only" && (
-                                        <Check className="h-3.5 w-3.5 text-[#ff5a00]" aria-hidden="true" />
-                                      )}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => void handleSetAccessMode(room, "read_only")}
+                                    className="flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition hover:bg-accent"
+                                  >
+                                    <LockKeyhole className="h-4 w-4 mt-0.5 text-orange-500 shrink-0" aria-hidden="true" />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                                        <span>Read-only</span>
+                                        {effectiveDeliveryMode === "read_only" && (
+                                          <Check className="h-3.5 w-3.5 text-[#ff5a00]" aria-hidden="true" />
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
+                                        Recipients can only view & download
+                                      </p>
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                                      Recipients can only view & download
-                                    </p>
-                                  </div>
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : <span className="text-muted-foreground">Closed</span>}
                           </td>
                           <td className={styles.deadlineCell} data-label="Time limit">
                             {deadline ? (
@@ -1110,64 +854,68 @@ export function SenderDashboardClient({
                             <RoomTableDate value={room.created_at} local={clientNow !== null} />
                           </td>
                           <td className={styles.actionsTd}>
-                            <div className={styles.actionsCell}>
-                              <Button
-                                asChild
-                                size="sm"
-                                variant="outline"
-                                className={styles.openButton}
-                              >
-                                <Link href={`/${room.slug}`} aria-label={`Open room ${roomLabel}`}>Open <ArrowRight size={13} aria-hidden="true" /></Link>
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                disabled={busy !== null || !active}
-                                onClick={() => void handleCopyLink(room)}
-                                className={`${styles.copyIconButton} ${
-                                  copiedId === room.id ? styles.copiedButton : ""
-                                }`}
-                                title={
-                                  !active
-                                    ? "Room has expired"
-                                    : copiedId === room.id
-                                    ? "Link copied!"
-                                    : "Copy invitation link"
-                                }
-                                aria-label={`Copy invitation link for ${roomLabel}`}
-                              >
-                                {copiedId === room.id ? (
-                                  <Check
-                                    size={15}
-                                    className={styles.copyCheckIcon}
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <Link2 size={15} aria-hidden="true" />
-                                )}
-                              </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button size="icon" variant="ghost" className={styles.moreButton} disabled={busy !== null} aria-label={`More actions for ${roomLabel}`} title="More actions">
-                                    <MoreHorizontal size={17} aria-hidden="true" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-48 rounded-xl p-1.5">
-                                  {initial.is_pro && active && <>
-                                    <DropdownMenuItem onSelect={() => { setExpandedRoomId(room.id); setExpandedTab("settings"); }} className="gap-2 rounded-lg">
-                                      <Settings2 size={14} aria-hidden="true" /> Room settings
+                            {active ? (
+                              <div className={styles.actionsCell}>
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant="outline"
+                                  className={styles.openButton}
+                                >
+                                  <Link href={`/${room.slug}`} aria-label={`Open room ${roomLabel}`}>Open <ArrowRight size={13} aria-hidden="true" /></Link>
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  disabled={busy !== null}
+                                  onClick={() => void handleCopyLink(room)}
+                                  className={`${styles.copyIconButton} ${
+                                    copiedId === room.id ? styles.copiedButton : ""
+                                  }`}
+                                  title={copiedId === room.id ? "Link copied!" : "Copy invitation link"}
+                                  aria-label={`Copy invitation link for ${roomLabel}`}
+                                >
+                                  {copiedId === room.id ? (
+                                    <Check
+                                      size={15}
+                                      className={styles.copyCheckIcon}
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Link2 size={15} aria-hidden="true" />
+                                  )}
+                                </Button>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button size="icon" variant="ghost" className={styles.moreButton} disabled={busy !== null} aria-label={`More actions for ${roomLabel}`} title="More actions">
+                                      <MoreHorizontal size={17} aria-hidden="true" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-48 rounded-xl p-1.5">
+                                    {initial.is_pro && <>
+                                      <DropdownMenuItem onSelect={() => { setExpandedRoomId(room.id); setExpandedTab("settings"); }} className="gap-2 rounded-lg">
+                                        <Settings2 size={14} aria-hidden="true" /> Room settings
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem onSelect={() => { setExpandedRoomId(room.id); setExpandedTab("identity"); }} className="gap-2 rounded-lg">
+                                        <Pencil size={14} aria-hidden="true" /> Edit name & URL
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                    </>}
+                                    <DropdownMenuItem onSelect={() => { setConfirmDeleteId(room.id); if (isExpanded) setExpandedRoomId(null); }} className="gap-2 rounded-lg text-destructive focus:bg-destructive/10 focus:text-destructive">
+                                      <Trash2 size={14} aria-hidden="true" /> Delete room
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => { setExpandedRoomId(room.id); setExpandedTab("identity"); }} className="gap-2 rounded-lg">
-                                      <Pencil size={14} aria-hidden="true" /> Edit name & URL
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                  </>}
-                                  <DropdownMenuItem onSelect={() => { setConfirmDeleteId(room.id); if (isExpanded) setExpandedRoomId(null); }} className="gap-2 rounded-lg text-destructive focus:bg-destructive/10 focus:text-destructive">
-                                    <Trash2 size={14} aria-hidden="true" /> Delete room
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            ) : (
+                              <div className={styles.actionsCell}>
+                                <Button variant="ghost" size="sm" className="gap-2 text-muted-foreground hover:text-destructive"
+                                  aria-label={`Delete expired room ${roomLabel}`} disabled={busy !== null}
+                                  onClick={() => setConfirmDeleteId(room.id)}>
+                                  <Trash2 size={14} aria-hidden /> Delete
+                                </Button>
+                              </div>
+                            )}
                           </td>
                         </tr>
 
@@ -1189,7 +937,7 @@ export function SenderDashboardClient({
                                       }`}
                                       onClick={() => setExpandedTab("settings")}
                                     >
-                                      <Settings2 size={14} aria-hidden="true" /> Handoff settings
+                                      <Settings2 size={14} aria-hidden="true" /> Access and message
                                     </button>
                                     <button
                                       type="button"
@@ -1266,34 +1014,37 @@ export function SenderDashboardClient({
             </div>
 
             {/* Pagination Footer */}
-            <div className={styles.tableFooter}>
-              <div className={styles.paginationInfo} role="status">
-                  Showing {(safePage - 1) * PAGE_SIZE + 1}–
-                  {Math.min(safePage * PAGE_SIZE, filteredRooms.length)} of{" "}
-                  {filteredRooms.length} {filteredRooms.length === 1 ? "room" : "rooms"}
+            {totalPages > 1 && (
+              <div className={styles.tableFooter}>
+                <div className={styles.paginationInfo} role="status">
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(safePage * PAGE_SIZE, filteredRooms.length)} of{" "}
+                    {filteredRooms.length} {filteredRooms.length === 1 ? "room" : "rooms"}
+                </div>
+                <div className={styles.paginationButtons}>
+                  <span className={styles.paginationCount}>Page {safePage} of {totalPages}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage(Math.max(1, safePage - 1))}
+                    className={styles.paginationBtn}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                    className={styles.paginationBtn}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
-              <div className={styles.paginationButtons}>
-                <span className={styles.paginationCount}>Page {safePage} of {totalPages}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage(Math.max(1, safePage - 1))}
-                  className={styles.paginationBtn}
-                >
-                  Previous
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage(Math.min(totalPages, safePage + 1))}
-                  className={styles.paginationBtn}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            )}
+
           </div>
         ) : (
           <div className={styles.emptyState}>
@@ -1317,10 +1068,10 @@ export function SenderDashboardClient({
               {query
                 ? "Try another name or room code."
                 : initial.rooms.length
-                ? "Switch filter tab or create a new room."
+                ? "Choose All rooms to see your full list."
                 : "Create a room and share its link."}
             </p>
-            {query ? (
+            {query && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1330,15 +1081,6 @@ export function SenderDashboardClient({
                 }}
               >
                 Clear search
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy !== null}
-                onClick={createRoom}
-              >
-                <Plus size={16} aria-hidden="true" /> Create room
               </Button>
             )}
           </div>
