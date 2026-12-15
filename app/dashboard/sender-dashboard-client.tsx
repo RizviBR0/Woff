@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   ArrowRight,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock3,
   FolderKanban,
   HardDrive,
@@ -88,6 +89,22 @@ function roomTableName(room: Space) {
     .map((value) => value?.trim())
     .find((name) => name && name !== room.slug && name !== `Room ${room.slug}`)
     || "Untitled room";
+}
+
+function handleTabKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+  const tabs = Array.from(event.currentTarget.parentElement!.querySelectorAll("button"));
+  const index = tabs.indexOf(event.currentTarget);
+  let next: number;
+  switch (event.key) {
+    case "ArrowRight": next = (index + 1) % tabs.length; break;
+    case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+    case "Home": next = 0; break;
+    case "End": next = tabs.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  tabs[next].focus();
+  tabs[next].click();
 }
 
 function RoomTableDate({ value, local, caption }: { value: string; local: boolean; caption?: string }) {
@@ -519,135 +536,110 @@ export function SenderDashboardClient({
       </section>
 
       <section aria-label="Your rooms" className={styles.roomsSection}>
-        {/* Top Controls Toolbar */}
         <div className={styles.toolbar}>
           <div className={styles.tabsGroup} role="tablist" aria-label="Room views">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewTab === "all"}
-              className={`${styles.tabItem} ${
-                viewTab === "all" ? styles.tabItemActive : ""
-              }`}
-              onClick={() => {
-                setViewTab("all");
-                setPage(1);
-              }}
-            >
-              All rooms
-              <span className={styles.tabCount}>{initial.rooms.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewTab === "active"}
-              className={`${styles.tabItem} ${
-                viewTab === "active" ? styles.tabItemActive : ""
-              }`}
-              onClick={() => {
-                setViewTab("active");
-                setPage(1);
-              }}
-            >
-              Active
-              <span className={styles.tabCount}>{activeRooms.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewTab === "expired"}
-              className={`${styles.tabItem} ${
-                viewTab === "expired" ? styles.tabItemActive : ""
-              }`}
-              onClick={() => {
-                setViewTab("expired");
-                setPage(1);
-              }}
-            >
-              Expired
-              <span className={styles.tabCount}>{expiredRooms.length}</span>
-            </button>
-          </div>
-
-          <div className={styles.toolbarRight}>
-            <div className={styles.searchField}>
-              <Search size={16} aria-hidden="true" />
-              <Input
-                aria-label="Search your rooms"
-                type="search"
-                placeholder="Search rooms or codes"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
+            {([
+              ["all", "All rooms", initial.rooms.length],
+              ["active", "Active", activeRooms.length],
+              ["expired", "Expired", expiredRooms.length],
+            ] as const).map(([view, label, count]) => (
+              <button
+                key={view}
+                id={`rooms-tab-${view}`}
+                type="button"
+                role="tab"
+                aria-selected={viewTab === view}
+                aria-controls="room-results"
+                tabIndex={viewTab === view ? 0 : -1}
+                className={styles.tabItem}
+                onClick={() => {
+                  setViewTab(view);
                   setPage(1);
                 }}
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    setSearch("");
-                    setPage(1);
-                  }}
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+                onKeyDown={handleTabKey}
+              >
+                {label}
+                <span className={styles.tabCount}>{count}</span>
+              </button>
+            ))}
           </div>
-        </div>
 
-        {/* Batch Selection Bar */}
-        {selectedIds.size > 0 && (
-          <div className={styles.batchBar} role="region" aria-label="Batch actions">
-            <div className={styles.batchInfo}>
-              <span className={styles.batchCountBadge}>{selectedIds.size}</span>
-              <span>{selectedIds.size === 1 ? "room selected" : "rooms selected"}</span>
-            </div>
-            <div className={styles.batchActions}>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy !== null}
+          <div className={styles.searchField}>
+            <Search size={16} aria-hidden />
+            <Input
+              aria-label="Search your rooms"
+              type="search"
+              placeholder="Search rooms or codes"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+              >
+                <X size={15} aria-hidden />
+              </button>
+            )}
+          </div>
+
+          {filteredRooms.length > 0 && (
+            <label className={styles.mobileSelect}>
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                ref={(el) => { if (el) el.indeterminate = someVisibleSelected; }}
+                onChange={toggleSelectAll}
+                aria-label="Select all visible rooms on this page"
+              />
+              {!selectedIds.size && "Select page"}
+            </label>
+          )}
+          {selectedIds.size > 0 ? (
+            <div className={styles.batchBar} role="region" aria-label="Batch actions">
+              <span role="status">{selectedIds.size} selected</span>
+              <button type="button" disabled={busy !== null} aria-label="Clear selection"
                 onClick={() => {
                   setSelectedIds(new Set());
                   setConfirmBatchDelete(false);
-                }}
-              >
-                Clear selection
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={busy !== null}
-                onClick={() => setConfirmBatchDelete(true)}
-              >
-                <Trash2 size={14} aria-hidden="true" /> Delete selected
-              </Button>
+                }}>
+                Clear
+              </button>
+              <button type="button" disabled={busy !== null} aria-label="Delete selected"
+                onClick={() => setConfirmBatchDelete(true)}>
+                <Trash2 size={15} aria-hidden /> Delete
+              </button>
             </div>
-          </div>
-        )}
+          ) : filteredRooms.length > 0 && (
+            <select
+              className={styles.mobileSort}
+              aria-label="Sort rooms"
+              value={`${sortBy}:${sortDirection}`}
+              onChange={(event) => {
+                const option = roomSortOptions.find(({ field, direction }) => `${field}:${direction}` === event.target.value);
+                if (option) {
+                  setSortBy(option.field);
+                  setSortDirection(option.direction);
+                  setPage(1);
+                }
+              }}
+            >
+              {roomSortOptions.map(({ label, field, direction }) => (
+                <option key={label} value={`${field}:${direction}`}>{label}</option>
+              ))}
+            </select>
+          )}
+        </div>
 
-        {/* Table / Empty State */}
         {filteredRooms.length > 0 ? (
-          <div className={styles.tableWrapper}>
-            <div className={styles.mobileTableControls}>
-              <label>
-                <input type="checkbox" checked={allVisibleSelected} ref={(el) => { if (el) el.indeterminate = someVisibleSelected; }} onChange={toggleSelectAll} />
-                Select page
-              </label>
-              <select
-                aria-label="Sort rooms"
-                value={`${sortBy}:${sortDirection}`}
-                onChange={(event) => {
-                  const option = roomSortOptions.find(({ field, direction }) => `${field}:${direction}` === event.target.value);
-                  if (option) { setSortBy(option.field); setSortDirection(option.direction); setPage(1); }
-                }}
-              >
-                {roomSortOptions.map(({ label, field, direction }) => <option key={`${field}:${direction}`} value={`${field}:${direction}`}>{label}</option>)}
-              </select>
-            </div>
+          <div id="room-results" role="tabpanel" aria-labelledby={`rooms-tab-${viewTab}`}>
             <div className={styles.tableScroll}>
               <table className={styles.table} aria-label="Your rooms">
                 <colgroup>
@@ -680,7 +672,7 @@ export function SenderDashboardClient({
                           <button type="button" className={styles.sortButton} onClick={() => handleSort(field)} aria-label={`Sort by ${label.toLowerCase()}`}>
                             {label}
                             {sortBy === field ? (
-                              sortDirection === "asc" ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />
+                              sortDirection === "asc" ? <ArrowUp size={14} aria-hidden /> : <ArrowDown size={14} aria-hidden />
                             ) : <ArrowUpDown size={12} className={styles.thSortMuted} aria-hidden="true" />}
                           </button>
                         ) : label}
@@ -718,31 +710,24 @@ export function SenderDashboardClient({
                           </td>
                           <td className={styles.identityCell}>
                             <div className={styles.roomCell}>
+                              <span className={styles.folder} aria-hidden="true" />
                               {active ? (
                                 <Link href={`/${room.slug}`} className={styles.tableRoomName} title={name} aria-label={`Open ${roomLabel}`} dir="auto">
                                   {name}
                                 </Link>
                               ) : <span className={styles.tableRoomName} dir="auto">{name}</span>}
                               <div className={styles.roomMeta}>
-                                  <span
-                                    className={`${styles.roomCode} ${
-                                      numericCode ? "" : styles.namedRoomCode
-                                    }`}
-                                    title={`${numericCode ? "Room code" : "Room address"}: ${room.slug}`}
-                                    aria-label={`${numericCode ? "Room code" : "Room address"}: ${room.slug}`}
-                                  >
-                                    {numericCode ? <Hash size={11} aria-hidden="true" /> : <Link2 size={11} aria-hidden="true" />}
-                                    <span dir="ltr">{room.slug}</span>
-                                  </span>
-                                  {room.code_enabled === false && <span className={styles.codeClosedTag}>Code closed</span>}
-                                  {room.welcome_text && (
-                                    <span
-                                      className={styles.tableRoomDesc}
-                                      title={room.welcome_text}
-                                    >
-                                      {room.welcome_text}
-                                    </span>
-                                  )}
+                                <span className={styles.roomCode} title={room.slug}>
+                                  {numericCode ? <Hash size={12} aria-hidden /> : <Link2 size={13} aria-hidden />}
+                                  <span className="sr-only">{numericCode ? "Room code" : "Room address"}</span>
+                                  <span dir="ltr">{room.slug}</span>
+                                </span>
+                                {room.code_enabled === false && (
+                                  <span className={styles.codeClosedTag}>{numericCode ? "Code" : "Address"} closed</span>
+                                )}
+                                {room.code_enabled !== false && room.welcome_text && (
+                                  <span className={styles.tableRoomDesc} title={room.welcome_text}>{room.welcome_text}</span>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -756,7 +741,8 @@ export function SenderDashboardClient({
                               {active ? "Active" : "Expired"}
                             </span>
                           </td>
-                          <td className={styles.accessCell} data-label="Access">
+                          <td className={styles.accessCell}>
+                            <span className={styles.cellLabel}>Access</span>
                             {active ? (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -783,13 +769,7 @@ export function SenderDashboardClient({
                                         ? "Read-only"
                                         : "Collaborative"}
                                     </span>
-                                    {active && (
-                                      <ChevronDown
-                                        size={11}
-                                        className={styles.modeChevron}
-                                        aria-hidden="true"
-                                      />
-                                    )}
+                                    <ChevronDown size={14} className={styles.modeChevron} aria-hidden />
                                   </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
@@ -837,7 +817,8 @@ export function SenderDashboardClient({
                               </DropdownMenu>
                             ) : <span className="text-muted-foreground">Closed</span>}
                           </td>
-                          <td className={styles.deadlineCell} data-label="Time limit">
+                          <td className={styles.deadlineCell}>
+                            <span className={styles.cellLabel}>Time limit</span>
                             {deadline ? (
                               <div className={styles.timeCell}>
                                 <Clock3 size={13} aria-hidden="true" />
@@ -850,7 +831,8 @@ export function SenderDashboardClient({
                               </div>
                             )}
                           </td>
-                          <td className={styles.createdCell} data-label="Created">
+                          <td className={styles.createdCell}>
+                            <span className={styles.cellLabel}>Created</span>
                             <RoomTableDate value={room.created_at} local={clientNow !== null} />
                           </td>
                           <td className={styles.actionsTd}>
@@ -859,10 +841,10 @@ export function SenderDashboardClient({
                                 <Button
                                   asChild
                                   size="sm"
-                                  variant="outline"
+                                  variant="ghost"
                                   className={styles.openButton}
                                 >
-                                  <Link href={`/${room.slug}`} aria-label={`Open room ${roomLabel}`}>Open <ArrowRight size={13} aria-hidden="true" /></Link>
+                                  <Link href={`/${room.slug}`} aria-label={`Open room ${roomLabel}`}>Open <ArrowRight size={15} aria-hidden="true" /></Link>
                                 </Button>
                                 <Button
                                   size="icon"
@@ -882,13 +864,13 @@ export function SenderDashboardClient({
                                       aria-hidden="true"
                                     />
                                   ) : (
-                                    <Link2 size={15} aria-hidden="true" />
+                                    <Link2 size={17} aria-hidden="true" />
                                   )}
                                 </Button>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button size="icon" variant="ghost" className={styles.moreButton} disabled={busy !== null} aria-label={`More actions for ${roomLabel}`} title="More actions">
-                                      <MoreHorizontal size={17} aria-hidden="true" />
+                                      <MoreHorizontal size={18} aria-hidden="true" />
                                     </Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" className="w-48 rounded-xl p-1.5">
@@ -1044,10 +1026,9 @@ export function SenderDashboardClient({
                 </div>
               </div>
             )}
-
           </div>
         ) : (
-          <div className={styles.emptyState}>
+          <div id="room-results" role="tabpanel" aria-labelledby={`rooms-tab-${viewTab}`} className={styles.emptyState}>
             <span className={styles.emptyIcon}>
               {query ? (
                 <Search size={26} aria-hidden="true" />
