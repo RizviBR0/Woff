@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ChevronDown, ClipboardCheck, FileText, LogOut, Settings2 } from "lucide-react";
+import { ChevronDown, CircleHelp, ClipboardCheck, FileText, LogOut, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -80,6 +80,9 @@ export function DashboardProfile({ name, email, template }: ProfileProps) {
               <FileText size={16} aria-hidden />New client handoff…
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem asChild className={styles.menuItem}>
+            <Link href="/help"><CircleHelp size={16} aria-hidden />Help</Link>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <form method="post" action="/api/auth/sign-out">
             <DropdownMenuItem asChild className={styles.menuItem}>

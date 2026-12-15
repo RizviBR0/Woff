@@ -11,7 +11,6 @@ export function DashboardShell({ children, profile }: { children: ReactNode; pro
       <header className={styles.navbar}>
         <nav aria-label="Dashboard">
           <Link href="/" aria-label="Woff home"><Logo width={94} height={28} /></Link>
-          <Link href="/help">Help</Link>
           <AnimatedThemeToggler aria-label="Toggle theme" className="grid size-10 place-items-center rounded-full hover:bg-muted [&>svg]:size-[18px]" />
           {profile}
         </nav>

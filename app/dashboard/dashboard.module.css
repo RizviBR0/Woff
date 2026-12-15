@@ -26,8 +26,6 @@
   gap: 14px;
 }
 .navbar nav > a:first-child { margin-right: auto; }
-.navbar nav > a:nth-child(2) { font-size: 14px; color: hsl(var(--muted-foreground)); }
-.navbar nav > a:hover { color: hsl(var(--foreground)); }
 .profile { display: flex; align-items: center; gap: 7px; border-radius: 999px; }
 .profile > span {
   display: grid;
