@@ -1,0 +1,130 @@
+/* A single, neutral work surface keeps the shirt color independent of theme. */
+.tee-stage {
+  --stage: #e4e7e9;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: 60px minmax(0, 1fr) 55px;
+  height: clamp(390px, 36vw, 490px);
+  min-width: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 32%, #f1f2f3, var(--stage) 86%);
+  color: #22272a;
+  border-radius: 20px;
+  user-select: none;
+  margin-block: 16px;
+}
+.dark .tee-stage {
+  --stage: #b7bec1;
+  background: radial-gradient(ellipse at 50% 36%, #e5e8e9, var(--stage));
+}
+.tee-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 30% 12% 30%;
+  height: 4%;
+  background: radial-gradient(ellipse, rgba(27, 38, 53, 0.16), transparent 70%);
+  filter: blur(5px);
+}
+.tee-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  align-self: center;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  filter: drop-shadow(0 9px 9px #1e232813);
+}
+.tee-stage canvas:focus-visible {
+  outline-offset: -4px;
+}
+.tee-sides,
+.tee-bar,
+.tee-bar > div,
+.tee-stage button {
+  display: flex;
+  align-items: center;
+}
+.tee-sides,
+.tee-bar > div {
+  padding: 3px;
+  background: #ffffff9e;
+  border: 1px solid #ffffffb3;
+  border-radius: 99px;
+}
+.tee-sides {
+  justify-self: center;
+  align-self: end;
+}
+.tee-stage button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  justify-content: center;
+  height: 32px;
+  min-width: 34px;
+  border-radius: 99px;
+  font-weight: 550;
+  font-size: 13px;
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+.tee-stage button:hover {
+  background: #ffffffb0;
+}
+.tee-stage button svg {
+  width: 16px;
+  height: 16px;
+}
+.tee-sides button {
+  width: 76px;
+}
+.tee-sides button[aria-pressed="true"] {
+  color: white;
+  background: #24262a;
+}
+.tee-bar {
+  gap: 6px;
+  justify-content: space-between;
+  padding: 0 16px 12px 20px;
+  font-size: 12px;
+  color: #4b525a;
+}
+.tee-bar > div {
+  color: #22272a;
+}
+.tee-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .tee-touch {
+    display: inline;
+  }
+  .tee-wheel {
+    display: none;
+  }
+}
+
+woff-shirt {
+  display: block;
+}
+woff-shirt .tee-stage {
+  height: clamp(325px, 45vh, 440px);
+  margin: 0;
+  background: none;
+  grid-template-rows: 48px minmax(0, 1fr) 48px;
+}
+woff-shirt .shirt {
+  display: block;
+  object-fit: contain;
+}
+woff-shirt .tee-bar {
+  padding: 0 10px 6px 14px;
+}
+woff-shirt .tee-wheel,
+woff-shirt .tee-touch {
+  display: none;
+}

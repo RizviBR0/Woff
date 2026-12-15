@@ -37,9 +37,11 @@ svg{display:block;flex-shrink:0}
 .btn,.quiet{justify-content:center;min-height:43px;font-size:14px;line-height:1.24;font-weight:625;letter-spacing:-.015em;border-radius:10px;padding:10px 16px;border:1px solid transparent}
 .btn{background:var(--ink);color:white}
 .btn:hover:not(:disabled){background:#324245}
-.btn.light,.quiet{background:#fff;color:var(--ink);border-color:#d6dfde}
+.btn.light,.quiet{color:var(--ink)}
+.btn.light{background:#e7e8eb;border-color:#191a1d17;border-radius:12px;box-shadow:inset 0 1px 1px #fffd,inset 0 15px 15px -6px #fffd,inset 0 -1px 1px #0001,0 1px 3px #1d1f261a}
+.btn.light:active:not(:disabled){box-shadow:inset 0 2px 4px #1d1f261a}
 .quiet{background:transparent;border-color:transparent;padding:8px 10px;min-height:36px}
-.btn.light:hover:not(:disabled),.quiet:hover{background:#eef3f2}
+.btn.light:hover:not(:disabled),.quiet:hover{background:#eff0f2}
 .btn.accent{background:var(--brand);color:#251706;border-color:#e74d06}
 .btn.accent:hover:not(:disabled){background:#ff7538}
 .btn.short{min-height:36px;font-size:13px;padding:8px 13px}
@@ -294,6 +296,7 @@ dialog .close{position:absolute;top:13px;right:12px;border-radius:50%;padding:8p
   <button class="proto-picker-item">Captain</button>
   <button class="proto-picker-item">Print</button>
 </nav>
+<!-- hosted-shirt-view -->
 <script>
 
 
@@ -305,7 +308,7 @@ const sample = [
   ['SAAD','09','L'], ['ISHA','10','S'], ['ZARA','02','M'], ['AKIB','18','XL'],
   ['NEEL','03','L'], ['ARIF','21','M'], ['RUMI','05','S'], ['KABIR','12','L']
 ]
-const job = 'Northbank FC #1042', design = 'River stripe · Home jersey'
+const job = 'Northbank FC #1042', design = customElements.get('woff-shirt') ? 'Northbank · Home shirt' : 'River stripe · Home jersey'
 let state, selected, version, rows, snapshot, previous, decision, feedback, suggested
 function reset(){
   state = 'draft'; version = 1; selected = 0; snapshot = previous = decision = null; feedback = ''; suggested = true
@@ -324,6 +327,10 @@ const act = (id,label,kind='',sym='') => `<button type="button" class="btn ${kin
 
 // Each jersey has local gradient and clip IDs so multiple prints can be compared at once.
 function jersey({name, number}, id) {
+  if (customElements.get('woff-shirt')) {
+    const mode = id==='big' || id==='hero' ? 'interactive' : id==='paper' ? 'print' : 'thumbnail'
+    return `<woff-shirt data-mode="${mode}" data-name="${esc(name.trim()||'—')}" data-number="${esc(number||'–')}"></woff-shirt>`
+  }
   const outline = "M147 37 Q190 51 233 37 L285 54 Q300 58 308 72 L356 157 Q337 181 294 190 L276 158 Q270 208 275 263 L281 358 Q193 376 99 358 L105 263 Q110 208 104 158 L86 190 Q43 181 24 157 L72 72 Q80 58 95 54Z"
   const digits = number || '–'
   const printName = name.trim() || '—'
@@ -414,7 +421,7 @@ function summary(){
 function preview(){
   const row = rows[selected]
   return `<div class="pitch">
-    <div class="viewlabel"><span>Back print</span><span>${selected+1} / ${rows.length}</span></div>
+    <div class="viewlabel"><span>Shirt preview</span><span>${selected+1} / ${rows.length}</span></div>
     ${jersey(row,'hero')}
     <div class="select-player">
       <button class="quiet" data-act="prev" aria-label="Previous shirt">${icon('left')}</button>
@@ -775,6 +782,7 @@ replay?.addEventListener('click', () => mount(current));
 window.addEventListener('resize', moveHighlight);
 
 document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const num = parseInt(e.key, 10);

@@ -1,7 +1,86 @@
 export type Shirt = { name: string; number: string; size: string };
+export type Side = "front" | "back";
+// Coordinates are in garment space. Positive x is right as seen from
+// the selected side. Size is the long edge, independent of resolution.
+export type Print = {
+  src: string;
+  x: number;
+  y: number;
+  size: number;
+  ratio: number;
+};
+export type Garment = {
+  color: string;
+  front: Print | null;
+  back: Print | null;
+};
+export const blankShirt = (): Garment => ({
+  color: "#fafafa",
+  front: null,
+  back: null,
+});
+export const minPrint = 0.16;
+export const maxPrint = 1.23;
+export const maxImageLength = 345000;
+export function printBounds(print: Print) {
+  const w = print.size * Math.min(1, print.ratio);
+  const h = print.size * Math.min(1, 1 / print.ratio);
+  return {
+    w,
+    h,
+    right: 0.615 - w / 2,
+    top: -0.94 + h / 2,
+    bottom: 1.3 - h / 2,
+  };
+}
+export function fitPrint(print: Print): Print {
+  const { right, top, bottom } = printBounds(print);
+  return {
+    ...print,
+    x: right === 0 ? 0 : Math.min(right, Math.max(-right, print.x)),
+    y: Math.min(bottom, Math.max(top, print.y)),
+  };
+}
+function validPrint(p: Print | null) {
+  if (
+    !p ||
+    typeof p.src !== "string" ||
+    p.src.length > maxImageLength ||
+    !/^data:image\/(?:webp;base64,UklGR|png;base64,iVBORw0KGgo)[A-Za-z0-9+/]+={0,2}$/.test(
+      p.src,
+    ) ||
+    ![p.x, p.y, p.size, p.ratio].every(Number.isFinite) ||
+    p.size < minPrint ||
+    p.size > maxPrint ||
+    p.ratio < 1 / 1800 ||
+    p.ratio > 1800
+  )
+    return false;
+  const fitted = fitPrint(p);
+  return fitted.x === p.x && fitted.y === p.y;
+}
+function validateArt(art: Design["art"]): Design["art"] | null {
+  if (typeof art === "string")
+    return art.length <= 700000 &&
+      /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(art)
+      ? art
+      : null;
+  if (
+    !art ||
+    typeof art.color !== "string" ||
+    !/^#[\da-f]{6}$/i.test(art.color) ||
+    (!art.front && !art.back) ||
+    (art.front !== null && !validPrint(art.front)) ||
+    (art.back !== null && !validPrint(art.back))
+  )
+    return null;
+  const clean = (p: Print | null) =>
+    p && { src: p.src, x: p.x, y: p.y, size: p.size, ratio: p.ratio };
+  return { color: art.color, front: clean(art.front), back: clean(art.back) };
+}
 export type Design = {
   title: string;
-  art: string;
+  art: string | Garment;
   rows: Shirt[];
   sizes: string[];
   duplicates: boolean;
@@ -77,7 +156,8 @@ export function issues(rows: Shirt[], sizes: string[]) {
 }
 export function validateOrder(value: unknown): Design | null {
   if (!value || typeof value !== "object") return null;
-  const { title, art, rows, sizes, duplicates } = value as Design;
+  const { title, rows, sizes, duplicates } = value as Design;
+  const art = validateArt((value as Design).art);
   const clean = (v: unknown, n: number) =>
     typeof v === "string" &&
     v.trim() === v &&
@@ -86,9 +166,7 @@ export function validateOrder(value: unknown): Design | null {
     !/[\u0000-\u001f]/.test(v);
   if (
     !clean(title, 80) ||
-    typeof art !== "string" ||
-    art.length > 700000 ||
-    !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(art) ||
+    !art ||
     !Array.isArray(sizes) ||
     !sizes.length ||
     sizes.length > 16 ||

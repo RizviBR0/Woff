@@ -125,7 +125,8 @@ export function HomeSharing() {
             field.value = "";
           }}
         />
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={() => input.current?.click()}
           disabled={isCreating}
@@ -133,7 +134,7 @@ export function HomeSharing() {
         >
           <Upload size={18} aria-hidden />
           <span><span className="hidden min-[821px]:inline">Drop or </span><span className="min-[821px]:lowercase">Choose files</span></span>
-        </button>
+        </Button>
       </div>
       <p className={styles.expiry}>
         <Clock3 size={15} aria-hidden />

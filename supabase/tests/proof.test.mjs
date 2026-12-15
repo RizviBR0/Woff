@@ -136,7 +136,32 @@ try {
     const paused = await owner(a, "pause", first.id);
     assert.equal(paused.version, 2);
     await assert.rejects(guest(first.review_key), /unavailable/);
-    const second = await owner(a, "send", first.id, 2);
+    const print = {
+      src: "data:image/webp;base64,UklGRg==",
+      x: 0.12,
+      y: -0.18,
+      size: 0.72,
+      ratio: 1,
+    };
+    const art = {
+      color: "#fafafa",
+      front: print,
+      back: { ...print, x: -0.23 },
+    };
+    for (const bad of [
+      null,
+      {},
+      { ...art, color: "red" },
+      { ...art, front: null, back: null },
+      { ...art, front: { ...print, src: "https://example.org" } },
+      { ...art, back: { ...print, size: 3 } },
+    ])
+      await assert.rejects(
+        owner(a, "send", first.id, 2, { ...data, art: bad }),
+        /Invalid/,
+      );
+    const second = await owner(a, "send", first.id, 2, { ...data, art });
+    assert.deepEqual((await guest(second.review_key)).data.art, art);
     assert.notEqual(second.review_key, first.review_key);
     const result = await Promise.allSettled(
       [db, db2].map((con) =>
@@ -150,7 +175,8 @@ try {
       (await owner(a, "export", first.id, 2)).data.rows[0].number,
       "07",
     );
-    await owner(a, "pause", first.id, 2);
+    assert.deepEqual((await owner(a, "export", first.id, 2)).data.art, art);
+    assert.ok(!("art" in (await owner(a, "pause", first.id, 2)).previous));
     assert.equal((await guest(first.staff_key, "status", 2)).ready, false);
     await assert.rejects(owner(a, "export", first.id, 2), /Version/);
     await owner(a, "close", first.id, 3);

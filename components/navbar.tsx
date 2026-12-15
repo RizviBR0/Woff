@@ -119,11 +119,12 @@ export function Navbar() {
               {createButton(showStart)}
             </div>
           )}
-          <Link href={signedIn ? "/dashboard" : "/sign-in"} onClick={() => setOpen(false)}
-            className={`${styles.account} flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 font-medium min-[380px]:px-4 sm:px-5`}>
-            {signedIn ? "Dashboard" : "Sign in"}
-            <ArrowUpRight aria-hidden className="hidden size-4 min-[380px]:block" />
-          </Link>
+          <Button asChild variant="secondary" className={`${styles.account} h-11 gap-2 px-3 min-[380px]:px-4 sm:px-5`}>
+            <Link href={signedIn ? "/dashboard" : "/sign-in"} onClick={() => setOpen(false)}>
+              {signedIn ? "Dashboard" : "Sign in"}
+              <ArrowUpRight aria-hidden className="hidden size-4 min-[380px]:block" />
+            </Link>
+          </Button>
           <AnimatedThemeToggler
             aria-label="Toggle theme"
             className="grid size-10 place-items-center rounded-xl transition-colors hover:bg-zinc-400/20 [&>svg]:size-[19px]"

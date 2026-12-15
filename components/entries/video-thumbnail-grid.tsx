@@ -244,7 +244,7 @@ function VideoTile({
             title={isDownloading ? "Downloading…" : `Download ${video.name}`}
             className={`${
               isSingle ? "h-8 w-8" : "h-7 w-7"
-            } rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-md hover:bg-black/80 hover:text-white`}
+            } rounded-full border border-white/20 bg-black/60 text-white shadow-none backdrop-blur-md hover:bg-black/80 hover:text-white`}
           >
             {isDownloading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

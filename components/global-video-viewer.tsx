@@ -1017,7 +1017,7 @@ export function GlobalVideoViewer({
                 size="sm"
                 disabled={isZipping}
                 onClick={() => void handleDownloadAllZip()}
-                className="inline-flex h-9 rounded-full border border-white/15 bg-white/10 px-2.5 sm:px-3.5 text-xs font-medium text-white backdrop-blur-md hover:bg-white/20"
+                className="inline-flex h-9 rounded-full border border-white/15 bg-white/10 px-2.5 sm:px-3.5 text-xs font-medium text-white shadow-none backdrop-blur-md hover:bg-white/20"
               >
                 {isZipping ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin sm:mr-1.5" />
@@ -1041,7 +1041,7 @@ export function GlobalVideoViewer({
               onClick={() => void handleDownloadCurrent()}
               title={isDownloading ? "Downloading…" : "Download video"}
               aria-label="Download video"
-              className="h-9 w-9 rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md hover:bg-white/20"
+              className="h-9 w-9 rounded-full border border-white/15 bg-white/10 text-white shadow-none backdrop-blur-md hover:bg-white/20"
             >
               {isDownloading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1057,7 +1057,7 @@ export function GlobalVideoViewer({
               onClick={() => setShortcutsOpen((prev) => !prev)}
               title="Keyboard shortcuts (?)"
               aria-label="Keyboard shortcuts"
-              className={`hidden h-9 w-9 rounded-full border border-white/15 backdrop-blur-md sm:inline-flex ${
+              className={`hidden h-9 w-9 rounded-full border border-white/15 shadow-none backdrop-blur-md sm:inline-flex ${
                 shortcutsOpen
                   ? "bg-white text-black hover:bg-white/90"
                   : "bg-white/10 text-white hover:bg-white/20"
@@ -1073,7 +1073,7 @@ export function GlobalVideoViewer({
               onClick={handleClose}
               title="Close (Esc)"
               aria-label="Close video player"
-              className="h-9 w-9 rounded-full border border-white/15 bg-white/15 text-white backdrop-blur-md hover:bg-white/25"
+              className="h-9 w-9 rounded-full border border-white/15 bg-white/15 text-white shadow-none backdrop-blur-md hover:bg-white/25"
             >
               <X className="h-4 w-4" />
             </Button>

@@ -86,7 +86,7 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: clamp(20px, 2vw, 32px);
+  gap: clamp(12px, 1.1vw, 18px);
   margin-top: 30px;
 }
 
@@ -106,8 +106,7 @@
   font-size: 14px;
 }
 
-.browse { min-height: 44px; font-weight: 500; }
-.browse:hover { text-decoration: underline; text-underline-offset: 5px; }
+.actions .browse { height: 54px; padding-inline: 18px; }
 .expiry { margin-top: 20px; color: var(--secondary-ink); font-size: 13px; }
 
 /* The cover and leaves sit behind the actual form, which stays upright. */
@@ -346,7 +345,8 @@
   .content { width: 88%; gap: 5%; padding-right: 4%; grid-template-columns: minmax(0, 1fr) 44%; }
   .card { padding: 42px 22px 12px; }
   .intro h1 { font-size: 7.45vw; }
-  .actions { gap: 16px; }
+  .actions { gap: 10px; }
+  .actions .browse { padding-inline: 10px; gap: 6px; }
   .actions .start { font-size: 15px; padding-inline: 18px; gap: 10px; }
   .browse, .methods button { font-size: 13px; }
   .fields { gap: 8px; }
@@ -375,7 +375,8 @@
   }
   .intro h1 { font-size: clamp(3.1rem, 14.6vw, 4.45rem); }
   .description { font-size: 15px; line-height: 1.5; margin-top: 18px; }
-  .actions { margin-top: 20px; gap: 20px; }
+  .actions { margin-top: 20px; gap: 12px; }
+  .actions .browse { height: 48px; padding-inline: 12px; }
   .actions .start { font-size: 15px; height: 48px; padding-inline: 20px; gap: 12px; }
   .expiry { margin-top: 14px; font-size: 12px; }
   .card { padding: 32px 22px 8px; }
@@ -397,7 +398,7 @@
   .content { width: calc(100% - 32px); }
   .actions { gap: 12px; }
   .actions .start { padding-inline: 14px; gap: 8px; }
-  .browse { font-size: 13px; gap: 6px; }
+  .actions .browse { font-size: 13px; gap: 6px; padding-inline: 9px; }
   .card { padding-inline: 15px; }
   .methods button, .other button { gap: 5px; }
 }

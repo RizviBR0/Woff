@@ -1,8 +1,12 @@
-/* eslint-disable @next/next/no-img-element -- ephemeral, local JPEG previews */
-import { useId, useState } from "react";
+/* eslint-disable @next/next/no-img-element -- ephemeral, local previews */
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import type { Design, Order, Shirt } from "@/lib/proof";
+
+import { ShirtView } from "./shirt/view";
+import { SampleShirt } from "./shirt/sample";
 
 export const stateText = {
   sent: "Awaiting review",
@@ -15,69 +19,6 @@ export const date = (value: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
-export function ShirtPreview({ row }: { row: Shirt }) {
-  const id = useId().replace(/:/g, "");
-  const shape =
-    "M145 34Q190 51 235 34L294 55 356 155Q337 181 294 190L276 158Q270 208 281 353Q190 375 99 353Q110 208 104 158L86 190Q43 181 24 155L86 55Z";
-  return (
-    <svg viewBox="0 0 380 390" className="pf-shirt" aria-hidden="true">
-      <defs>
-        <clipPath id={id}>
-          <path d={shape} />
-        </clipPath>
-        <pattern
-          id={id + "s"}
-          width="28"
-          height="12"
-          patternUnits="userSpaceOnUse"
-        >
-          <rect fill="#084e4c" width="28" height="12" />
-          <rect fill="#07363f" width="10" height="12" />
-        </pattern>
-      </defs>
-      <g clipPath={"url(#" + id + ")"}>
-        <path d={shape} fill={"url(#" + id + "s)"} />
-        <path
-          d="M76 57L116 205 12 164ZM304 57L264 205 368 164Z"
-          fill="#072936"
-        />
-        <path
-          d="M18 144Q52 172 99 182M281 182Q328 172 362 144M141 30Q190 76 239 30M80 53L146 32M300 53L234 32"
-          stroke="#fff3d5"
-          strokeWidth="12"
-          fill="none"
-        />
-        <path
-          d="M18 134Q52 162 99 172M281 172Q328 162 362 134M142 38Q190 84 238 38M172 308q9-8 18 0t18 0m-36 8q9-8 18 0t18 0"
-          stroke="#ff7737"
-          strokeWidth="4"
-          fill="none"
-        />
-        <g fill="#fff3d5" fontWeight="800" textAnchor="middle">
-          <text
-            x="190"
-            y="109"
-            textLength={Math.min(149, Math.max(row.name.length * 18, 20))}
-            lengthAdjust="spacingAndGlyphs"
-            fontSize="27"
-          >
-            {row.name || "—"}
-          </text>
-          <text
-            x="190"
-            y="261"
-            fontSize="158"
-            fontFamily="Impact, sans-serif"
-            textLength={Math.min(148, (row.number.length || 1) * 67)}
-            lengthAdjust="spacingAndGlyphs"
-          >
-            {row.number || "–"}
-          </text>
-        </g>
-      </g>
-    </svg>
-  );
-}
 export function Totals({ data }: { data: Design }) {
   return (
     <div className="pf-totals">
@@ -92,7 +33,7 @@ export function Totals({ data }: { data: Design }) {
     </div>
   );
 }
-export function Lineup({ rows }: { rows: Shirt[] }) {
+export function Lineup({ rows, color }: { rows: Shirt[]; color?: string }) {
   const [focus, select] = useState<Shirt | null>(null);
   return (
     <details className="pf-lineup">
@@ -104,7 +45,6 @@ export function Lineup({ rows }: { rows: Shirt[] }) {
       <div>
         {rows.map((row, i) => (
           <button type="button" key={i} onClick={() => select(row)}>
-            <ShirtPreview row={row} />
             <span>
               {row.name} · {row.number} · {row.size}
             </span>
@@ -119,20 +59,32 @@ export function Lineup({ rows }: { rows: Shirt[] }) {
           }}
           onClose={() => select(null)}
         >
-          <ShirtPreview row={focus} />
+          <SampleShirt row={focus} color={color} />
           <p>
             {focus.name} · {focus.number} · {focus.size}
           </p>
-          <button type="button" className="pf-btn" onClick={() => select(null)}>
+          <Button
+            type="button"
+            variant="primary"
+            className="pf-btn"
+            onClick={() => select(null)}
+          >
             Done
-          </button>
+          </Button>
         </dialog>
       )}
     </details>
   );
 }
-export function Art({ src }: { src: string }) {
+export function Art({
+  src,
+  onReady,
+}: {
+  src: Design["art"];
+  onReady?: (v: boolean) => void;
+}) {
   const [big, setBig] = useState(false);
+  if (typeof src !== "string") return <ShirtView art={src} onReady={onReady} />;
   return (
     <>
       <button
@@ -141,7 +93,11 @@ export function Art({ src }: { src: string }) {
         type="button"
         aria-label="Enlarge artwork"
       >
-        <img src={src} alt="Shop artwork for approval" />
+        <img
+          src={src}
+          alt="Shop artwork for approval"
+          onLoad={() => onReady?.(true)}
+        />
       </button>
       {big && (
         <dialog
@@ -152,9 +108,13 @@ export function Art({ src }: { src: string }) {
           className="pf-modal"
         >
           <img src={src} alt="Full artwork" />
-          <button onClick={() => setBig(false)} className="pf-btn">
+          <Button
+            variant="primary"
+            onClick={() => setBig(false)}
+            className="pf-btn"
+          >
             Done
-          </button>
+          </Button>
         </dialog>
       )}
     </>
@@ -172,9 +132,10 @@ export function CopyText({ label, value }: { label: string; value: string }) {
     [manual, show] = useState(false);
   return (
     <>
-      <button
+      <Button
         type="button"
-        className="pf-btn light"
+        variant="secondary"
+        className="pf-btn"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(value);
@@ -188,7 +149,7 @@ export function CopyText({ label, value }: { label: string; value: string }) {
       >
         {copied ? <Check /> : <Copy />}
         {copied ? "Copied" : label}
-      </button>
+      </Button>
       {manual && (
         <textarea
           readOnly

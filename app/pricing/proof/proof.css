@@ -1,3 +1,4 @@
+@import "./shirt/view.css";
 .proof {
   --ink: hsl(var(--foreground));
   --sub: hsl(var(--muted-foreground));
@@ -61,8 +62,7 @@
 .pf-totals,
 .pf-job,
 .pf-btn,
-.pf-check,
-.pf-sample div {
+.pf-check {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -82,8 +82,7 @@
   min-width: 0;
 }
 .pf-title,
-.pf-job,
-.pf-sample div {
+.pf-job {
   justify-content: space-between;
 }
 .pf-title {
@@ -102,7 +101,8 @@
 }
 .pf-hero {
   align-items: center;
-  gap: 6%;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1fr);
+  gap: 5%;
   padding: 35px 0 65px;
 }
 .pf-hero h1 {
@@ -121,33 +121,18 @@
 .pf-hero .pf-small {
   margin-bottom: 0;
 }
-.pf-sample {
-  background:
-    radial-gradient(#386d631a 1px, transparent 1px) 0 0/17px 17px,
-    linear-gradient(135deg, #e9f4ee, #c9e5df);
-  color: #133e37;
-  border-radius: 25px;
-  overflow: hidden;
-}
-.pf-sample div {
-  padding: 18px 24px;
-  background: #fff9;
-  font-size: 14px;
-}
-.pf-shirt {
-  width: 100%;
-  max-height: 420px;
-  filter: drop-shadow(0 14px 10px #07333330);
-  padding: 10px;
-}
 .pf-lineup {
   border-top: 1px solid var(--rule);
   padding-top: 12px;
 }
+.pf-options summary,
 .pf-lineup summary {
   font-size: 14px;
   cursor: pointer;
   font-weight: 600;
+}
+.pf-options[open] summary {
+  margin-bottom: 12px;
 }
 .pf-lineup > div {
   display: grid;
@@ -163,23 +148,13 @@
 .pf-lineup > div button:hover {
   border-color: #147562;
 }
-.pf-lineup .pf-shirt {
-  background: #e2f0eb;
-  filter: none;
-  padding: 0;
-  max-height: 160px;
-}
-.pf-lineup .pf-modal .pf-shirt {
-  max-height: 48vh;
-  height: 390px;
-}
-.pf-lineup span {
+.pf-lineup button > span {
   font-size: 13px;
   display: block;
   padding: 8px;
 }
 .pf-lineup .pf-modal {
-  width: min(430px, 90vw);
+  width: min(510px, 94vw);
   display: grid;
   gap: 14px;
 }
@@ -205,7 +180,6 @@
   display: grid;
   gap: 16px;
 }
-.pf-btn,
 .pf-link,
 .pf-job,
 .pf-remove {
@@ -214,30 +188,17 @@
   font-size: 14px;
   transition: background-color 0.16s ease-out;
 }
-.pf-btn {
-  color: #231606;
-  background: #ff600e;
-  padding: 11px 17px;
-  border-radius: 11px;
+.proof .pf-btn {
   min-height: 46px;
-  justify-content: center;
-  border: 1px solid transparent;
+  height: auto;
+  padding: 11px 17px;
+  white-space: normal;
+  font-size: 14px;
 }
 .pf-btn svg {
   width: 18px;
   height: 18px;
 }
-.pf-btn.light {
-  color: var(--ink);
-  background: var(--paper);
-  border-color: var(--rule);
-}
-.pf-btn:hover:enabled,
-.pf-btn:hover[href] {
-  background: #ff8540;
-}
-.pf-btn.light:hover:enabled,
-.pf-btn.light:hover[href],
 .pf-job:hover,
 .pf-remove:hover {
   background: hsl(var(--muted));
@@ -254,7 +215,8 @@
   font-size: 14px;
   font-weight: 550;
 }
-.proof input:not([type="checkbox"]),
+.proof
+  input:not([type="checkbox"], [type="color"], [type="file"], [type="range"]),
 .proof select,
 .proof textarea {
   display: block;
@@ -420,16 +382,14 @@
   .pf-hero h1 {
     font-size: clamp(42px, 11vw, 65px);
   }
-  .pf-shirt {
-    height: 280px;
-  }
+
   .pf-title {
     margin: 20px 0;
   }
   .pf-card {
     padding: 16px;
   }
-  .pf-btn {
+  .proof .pf-btn {
     padding: 10px 13px;
     font-size: 14px;
   }
@@ -456,8 +416,280 @@
   .pf-job [data-state] {
     max-width: 95px;
   }
-  .pf-sample div {
-    padding: 12px;
+}
+.tee-return,
+.tee-add,
+.tee-label,
+.tee-colors,
+.tee-colors button,
+.tee-custom,
+.tee-file,
+.tee-file button,
+.tee-cut,
+.tee-size {
+  display: flex;
+  align-items: center;
+}
+.pf-hero .tee-stage {
+  height: clamp(460px, 45vw, 565px);
+  margin: 0;
+}
+.tee-return {
+  gap: 4px;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 18px;
+}
+.tee-return:hover {
+  color: var(--ink);
+}
+.tee-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(295px, 34%);
+  align-items: center;
+  gap: clamp(30px, 6vw, 84px);
+}
+.tee-studio .tee-stage {
+  height: clamp(540px, calc(100svh - 225px), 735px);
+  margin: 0;
+  grid-template-rows: 68px minmax(0, 1fr) 65px;
+}
+.tee-studio.dropping .tee-stage {
+  outline: 3px dashed #ff600e;
+  outline-offset: -5px;
+}
+.tee-tools {
+  display: grid;
+  min-width: 0;
+  gap: 30px;
+}
+.tee-tools h1 {
+  font-size: clamp(28px, 3.1vw, 40px);
+  letter-spacing: -0.055em;
+}
+.tee-label {
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.tee-label span,
+.tee-label button {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--sub);
+}
+.tee-label button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tee-colors {
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 15px;
+}
+.tee-colors button,
+.tee-custom {
+  width: clamp(31px, 3vw, 39px);
+  aspect-ratio: 1;
+  justify-content: center;
+  border: 1px solid #80808040;
+  border-radius: 50%;
+  cursor: pointer;
+  position: relative;
+}
+.tee-colors button:hover,
+.tee-custom:hover {
+  outline: 1px solid var(--sub);
+  outline-offset: 2px;
+}
+.tee-colors button[aria-pressed="true"],
+.tee-custom:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.tee-custom {
+  background: var(--paper);
+}
+.tee-custom svg {
+  background: var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--paper);
+}
+.proof .tee-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.tee-print {
+  display: grid;
+  gap: 13px;
+}
+.tee-input {
+  display: none;
+}
+.tee-add {
+  flex-direction: column;
+  padding: 26px 8px;
+  gap: 6px;
+  border: 1px dashed hsl(var(--foreground) / 0.3);
+  border-radius: 15px;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--paper);
+}
+.tee-add:hover {
+  border-color: var(--ink);
+}
+.tee-add svg {
+  margin-bottom: 4px;
+}
+.tee-file {
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  justify-content: space-between;
+}
+.tee-file button,
+.tee-cut,
+.tee-size {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 12px;
+}
+.tee-file button {
+  padding: 10px;
+}
+.tee-file button + button {
+  padding: 16px;
+}
+.tee-file button + button:hover {
+  color: #ce401e;
+}
+.tee-file img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  background: #dce0e3;
+  border-radius: 6px;
+}
+.tee-cut {
+  justify-self: start;
+  min-height: 32px;
+}
+.tee-cut:hover,
+.tee-file button:first-child:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.proof .tee-size input {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.tee-pair {
+  display: flex;
+}
+.tee-pair figure {
+  width: 50%;
+  text-align: center;
+  font-size: 13px;
+}
+.tee-pair canvas {
+  width: 100%;
+  height: auto;
+}
+.pf-lineup .tee-stage {
+  height: min(52svh, 415px);
+  margin: 0;
+}
+@media (min-width: 801px) and (max-width: 930px) {
+  .pf-hero .pf-actions > * {
+    padding-inline: 13px;
+    font-size: 14px;
+    gap: 7px;
+  }
+}
+@media (max-width: 800px) {
+  .tee-studio {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 17px;
+  }
+  .tee-studio .tee-stage,
+  .pf-hero .tee-stage,
+  .tee-stage {
+    height: clamp(330px, 49svh, 520px);
+    grid-template-rows: 50px minmax(0, 1fr) 50px;
+    border-radius: 16px;
+  }
+  .tee-bar {
+    padding: 0 9px 5px 13px;
+  }
+  .tee-tools {
+    gap: 16px;
+  }
+  .tee-tools h1 {
+    font-size: 26px;
+  }
+  .tee-colors {
+    justify-content: flex-start;
+    gap: clamp(8px, 3.4vw, 18px);
+    margin-top: 11px;
+  }
+  .tee-colors button,
+  .tee-custom {
+    width: clamp(30px, 8.8vw, 38px);
+  }
+  .tee-add {
+    padding: 12px 8px;
+  }
+  .tee-return {
+    margin-bottom: 13px;
+  }
+  .pf-lineup .pf-modal {
+    padding: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .pf-hero .pf-actions > * {
+    width: 100%;
+  }
+  .tee-wheel,
+  .tee-touch {
+    display: none;
+  }
+  .tee-studio .tee-stage {
+    height: clamp(300px, 42svh, 385px);
+  }
+  .tee-studio .tee-add {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    gap: 3px 9px;
+  }
+  .tee-add small {
+    grid-column: 1/-1;
+  }
+  .tee-file img {
+    width: 34px;
+    height: 34px;
+  }
+  .tee-print {
+    gap: 8px;
+  }
+  .tee-colors {
+    margin-top: 8px;
+  }
+  .tee-tools h1 {
+    font-size: 23px;
   }
 }
 @media print {

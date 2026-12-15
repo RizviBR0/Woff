@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { guestProof } from "@/lib/proof-actions";
 import { type Order } from "@/lib/proof";
@@ -16,6 +17,7 @@ type View = {
   key: string;
 };
 export function Review() {
+  const [ready, setReady] = useState(false);
   const [view, set] = useState<View>({ key: "" });
   const [busy, wait] = useState(false),
     [changes, request] = useState(false),
@@ -26,6 +28,7 @@ export function Review() {
       const seq = ++sequence;
       const [key, number, secret] = location.hash.slice(1).split("/");
       const staff = key === "status";
+      setReady(false);
       set({ key: "" });
       warn("");
       request(false);
@@ -75,9 +78,13 @@ export function Review() {
             : "No active approval found."}
         </p>
         <p>Check again before starting a print run.</p>
-        <button className="pf-btn" onClick={() => location.reload()}>
+        <Button
+          variant="primary"
+          className="pf-btn"
+          onClick={() => location.reload()}
+        >
           Check again
-        </button>
+        </Button>
       </section>
     );
   if (!job)
@@ -85,15 +92,19 @@ export function Review() {
       <section className="pf-card pf-narrow" role="status">
         {view.error || "Checking this review link…"}
         {view.error && (
-          <button className="pf-btn" onClick={() => location.reload()}>
+          <Button
+            variant="primary"
+            className="pf-btn"
+            onClick={() => location.reload()}
+          >
             Retry
-          </button>
+          </Button>
         )}
       </section>
     );
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!job || busy) return;
+    if (!job || busy || (!changes && !ready)) return;
     wait(true);
     warn("");
     try {
@@ -131,7 +142,7 @@ export function Review() {
       <div className="pf-grid">
         <section className="pf-card">
           <h2>Artwork and {job.data.rows.length} shirts</h2>
-          <Art src={job.data.art} />
+          <Art src={job.data.art} onReady={setReady} />
           {job.previous && (
             <p className="pf-notice">
               Review the artwork again. Previous values for changed rows are
@@ -140,7 +151,12 @@ export function Review() {
           )}
           <OrderTable job={job} />
           <Totals data={job.data} />
-          <Lineup rows={job.data.rows} />
+          <Lineup
+            rows={job.data.rows}
+            color={
+              typeof job.data.art === "string" ? undefined : job.data.art.color
+            }
+          />
         </section>
         <aside className="pf-card">
           {job.state === "sent" ? (
@@ -185,15 +201,20 @@ export function Review() {
                 self-reported. Link expires {date(job.expires)}.
               </p>
               {error && <p role="alert">{error}</p>}
-              <button className="pf-btn" disabled={busy}>
+              <Button
+                variant="primary"
+                className="pf-btn"
+                disabled={busy || (!changes && !ready)}
+              >
                 {busy
                   ? "Saving…"
                   : changes
                     ? "Send changes"
                     : "Approve version " + job.version}
-              </button>
-              <button
-                className="pf-btn light"
+              </Button>
+              <Button
+                variant="secondary"
+                className="pf-btn"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -202,7 +223,7 @@ export function Review() {
                 }}
               >
                 {changes ? "Back to review" : "Request changes"}
-              </button>
+              </Button>
             </form>
           ) : (
             <div role="status">

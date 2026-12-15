@@ -21,12 +21,6 @@
 .header[data-at-top="true"]::before { opacity: 0; }
 .header[data-menu-open="true"]::before { background: hsl(var(--background)); }
 
-.account {
-  border-color: hsl(var(--foreground) / .24);
-  transition: background-color 200ms ease, border-color 280ms ease;
-}
-
-.account:hover { background: hsl(var(--foreground) / .06); }
 .account svg { transition: transform 240ms var(--ease); }
 .account:hover svg { transform: translate(1.5px, -1.5px); }
 

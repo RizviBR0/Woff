@@ -413,6 +413,40 @@
 
 /* Custom premium CTA button style suitable for light and dark modes */
 @layer components {
+  .woff-secondary {
+    --button-fill: #e7e8eb;
+    --button-hover: #eff0f2;
+    --button-highlight: rgb(255 255 255 / 85%);
+    --button-shadow: rgb(29 31 38 / 10%);
+    --button-bevel: inset 0 1px 1px var(--button-highlight),
+      inset 0 15px 15px -6px var(--button-highlight),
+      inset 0 -1px 1px rgb(0 0 0 / 6%);
+    color: hsl(var(--foreground));
+    background-color: var(--button-fill);
+    border: 1px solid hsl(var(--foreground) / 0.09);
+    box-shadow: var(--button-bevel), 0 1px 2px var(--button-shadow),
+      0 3px 7px -3px var(--button-shadow);
+  }
+
+  .dark .woff-secondary {
+    --button-fill: #303136;
+    --button-hover: #3b3c42;
+    --button-highlight: rgb(255 255 255 / 10%);
+    --button-shadow: rgb(0 0 0 / 28%);
+  }
+
+  @media (hover: hover) {
+    .woff-secondary:where(:hover:not(:disabled)) {
+      background-color: var(--button-hover);
+      box-shadow: var(--button-bevel), 0 1px 3px var(--button-shadow),
+        0 5px 12px -3px var(--button-shadow);
+    }
+  }
+  .woff-secondary:where(:active:not(:disabled)) {
+    background-color: var(--button-fill);
+    box-shadow: inset 0 2px 4px var(--button-shadow);
+  }
+
   .cta-button-glow {
     align-items: center;
     justify-content: center;

@@ -2,7 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { ArrowRight, RefreshCw, Printer, Download } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  RefreshCw,
+  Printer,
+  Download,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ownerProof } from "@/lib/proof-actions";
 import type { Design, Order, Queue } from "@/lib/proof";
 import {
@@ -11,11 +18,13 @@ import {
   date,
   linkFor,
   OrderTable,
-  ShirtPreview,
   stateText,
   Totals,
 } from "./components";
 import { draftKey, Editor, emptyOrder } from "./editor";
+
+import { PrintPair } from "./shirt/view";
+import { SampleShirt } from "./shirt/sample";
 
 function Production({
   job,
@@ -26,6 +35,7 @@ function Production({
   back: () => void;
   run: (fn: () => Promise<void>) => void;
 }) {
+  const [ready, setReady] = useState(false);
   const [qr, setQr] = useState("");
   useEffect(() => {
     import("qrcode")
@@ -49,7 +59,11 @@ function Production({
     const file = await rosterWorkbook({
       job: order.id.slice(0, 8) + " · " + order.data.title,
       version: String(order.version),
-      design: "See matching PDF for artwork",
+      design:
+        (typeof order.data.art === "string"
+          ? ""
+          : order.data.art.color.toUpperCase() + " · ") +
+        "See matching PDF for artwork",
       statusUrl: linkFor(order, true),
       approvedBy: order.reviewer!,
       approvedAt: date(order.decided!),
@@ -75,22 +89,24 @@ function Production({
           </p>
         </div>
         <div className="pf-actions">
-          <button className="pf-btn light" onClick={back}>
+          <Button variant="secondary" className="pf-btn" onClick={back}>
             Orders
-          </button>
-          <button
-            className="pf-btn light"
-            disabled={!qr}
+          </Button>
+          <Button
+            variant="secondary"
+            className="pf-btn"
+            disabled={!qr || !ready}
             onClick={() => run(() => exportProof(true))}
           >
             <Printer /> Print / PDF
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
             className="pf-btn"
             onClick={() => run(() => exportProof(false))}
           >
             <Download /> Download Excel
-          </button>
+          </Button>
         </div>
       </div>
       <div className="pf-grid">
@@ -101,7 +117,11 @@ function Production({
         </section>
         <section className="pf-card pf-stack">
           <h2>Approved artwork</h2>
-          <Art src={job.data.art} />
+          {typeof job.data.art === "string" ? (
+            <Art src={job.data.art} onReady={setReady} />
+          ) : (
+            <PrintPair art={job.data.art} onReady={setReady} />
+          )}
           <p>
             Approved by {job.reviewer} on {date(job.decided!)}. Name supplied by
             reviewer.
@@ -311,15 +331,16 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                 </p>
               </div>
               <div className="pf-actions">
-                <button className="pf-btn light" onClick={back}>
+                <Button variant="secondary" className="pf-btn" onClick={back}>
                   Orders
-                </button>
-                <button
-                  className="pf-btn light"
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="pf-btn"
                   onClick={() => act("get", job.id)}
                 >
                   <RefreshCw /> Refresh
-                </button>
+                </Button>
               </div>
             </div>
             <div className="pf-grid">
@@ -364,16 +385,18 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                       {job.reviewer} approved version {job.version} on{" "}
                       {date(job.decided!)}.
                     </p>
-                    <button
+                    <Button
+                      variant="primary"
                       className="pf-btn"
                       onClick={() => act("export", job.id, job.version)}
                     >
                       Open print sheet <ArrowRight />
-                    </button>
+                    </Button>
                   </>
                 )}
-                <button
-                  className="pf-btn light"
+                <Button
+                  variant="secondary"
+                  className="pf-btn"
                   onClick={() => {
                     if (
                       confirm(
@@ -384,10 +407,11 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                   }}
                 >
                   Revoke link and revise
-                </button>
+                </Button>
                 {queue?.pro && (
-                  <button
-                    className="pf-btn light"
+                  <Button
+                    variant="secondary"
+                    className="pf-btn"
                     onClick={() => {
                       open(null);
                       start({
@@ -398,7 +422,7 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                     }}
                   >
                     Reuse design and sizes
-                  </button>
+                  </Button>
                 )}
                 <button
                   className="pf-link"
@@ -423,26 +447,37 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
             <section className="pf-hero">
               <div>
                 <h1>
-                  Know exactly
+                  See it before
                   <br />
-                  what to print<span>.</span>
+                  you print<span>.</span>
                 </h1>
                 <p>
-                  Send the jersey design and team list in one link. Your captain
-                  checks every name, number and size. You get an approved print
-                  sheet.
+                  Design a T-shirt in 3D. Send both sides and the team list in
+                  one link for approval.
                 </p>
                 <div className="pf-actions">
-                  <button
-                    className="pf-btn"
+                  <Button
+                    variant="primary"
+                    className="h-12 px-6"
                     onClick={() => start(emptyOrder())}
                   >
-                    Check my roster <ArrowRight />
-                  </button>
-                  {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- standalone HTML sample */}
-                  <a className="pf-btn light" href="/pricing/proof/sample">
-                    Try a sample order
-                  </a>
+                    Design a shirt <ArrowRight size={18} aria-hidden />
+                  </Button>
+                  <Button
+                    asChild
+                    variant="secondary"
+                    className="group h-12 gap-2 px-5 text-[15px]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- standalone HTML sample */}
+                    <a href="/pricing/proof/sample">
+                      Try a sample order
+                      <ArrowUpRight
+                        size={17}
+                        aria-hidden
+                        className="motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5"
+                      />
+                    </a>
+                  </Button>
                 </div>
                 <p className="pf-small">
                   Three orders free per shop. Then $8/month for 20 new orders.
@@ -450,15 +485,10 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                   Captains review free without an account.
                 </p>
               </div>
-              <div className="pf-sample">
-                <ShirtPreview
-                  row={{ name: "TANVIR", number: "07", size: "M" }}
-                />
-                <div>
-                  <b>Northbank FC</b>
-                  <span>Home jersey · 07 · M</span>
-                </div>
-              </div>
+              <SampleShirt
+                hero
+                row={{ name: "TANVIR", number: "07", size: "M" }}
+              />
             </section>
           )}
           {loading ? (
@@ -492,8 +522,9 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                 </div>
                 <div className="pf-actions">
                   {saved && (
-                    <button
-                      className="pf-btn light"
+                    <Button
+                      variant="secondary"
+                      className="pf-btn"
                       onClick={() => {
                         start(saved);
                         remember(null);
@@ -501,17 +532,22 @@ export function Shop({ checkout, test }: { checkout: boolean; test: boolean }) {
                       }}
                     >
                       Resume draft
-                    </button>
+                    </Button>
                   )}
-                  <button className="pf-btn light" onClick={refresh}>
+                  <Button
+                    variant="secondary"
+                    className="pf-btn"
+                    onClick={refresh}
+                  >
                     <RefreshCw /> Refresh
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="primary"
                     className="pf-btn"
                     onClick={() => start(emptyOrder())}
                   >
                     New order
-                  </button>
+                  </Button>
                 </div>
               </div>
               <section className="pf-card pf-stack">

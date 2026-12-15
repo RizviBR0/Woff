@@ -22,6 +22,32 @@ const siteHost = (() => {
 })();
 
 const nextConfig = {
+  // Serve the WASM-only build locally and load it solely inside the photo
+  // cutout worker. Keep the runtime and its glue pinned to the same release.
+  webpack(config, { nextRuntime }) {
+    if (nextRuntime === "nodejs") {
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const out = path.resolve("public/proof/runtime");
+      fs.mkdirSync(out, { recursive: true });
+      for (const name of ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
+        fs.copyFileSync(path.resolve("node_modules/onnxruntime-web/dist", name), path.join(out, name));
+      }
+      // The standalone sample has no Next runtime. Inline a bundle of the
+      // same viewer so its page can keep its no-network policy.
+      require("esbuild").buildSync({
+        entryPoints: ["app/pricing/proof/sample/preview.tsx"],
+        outfile: path.join(out, "sample.mjs"),
+        jsx: "automatic",
+        define: { "process.env.NODE_ENV": '"production"' },
+        bundle: true,
+        format: "iife",
+        minify: true,
+        legalComments: "inline",
+      });
+    }
+    return config;
+  },
   distDir: isDevelopment && process.env.WOFF_TEST_FIXTURE === "true" ? "internal/launch-next" : ".next",
   experimental: {
     serverActions: {
@@ -126,6 +152,13 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      {
+        source: "/proof/cutout.js",
+        headers: [{
+          key: "Content-Security-Policy",
+          value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'",
+        }],
       },
       ...["/pricing/proof/review", "/s/:path*", "/n/:path*", "/:slug(\\d{4})/:path*", "/api/files/:path*", "/api/notes/:path*", "/account/:path*", "/auth/:path*", "/checkout/:path*", "/api/billing/:path*", "/dashboard", "/sign-in", "/sign-up", "/recover", "/new"].map((source) => ({ source, headers: [
         { key: "Referrer-Policy", value: "no-referrer" },

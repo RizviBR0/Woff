@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/public/proof/runtime/
 /.pnp
 .pnp.js
 .yarn/install-state.gz

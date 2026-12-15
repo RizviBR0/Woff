@@ -1,10 +1,14 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { X, Plus } from "lucide-react";
 import {
+  blankShirt,
   defaultSizes,
+  type Print,
+  type Side,
   issues,
   parseRows,
   validateOrder,
@@ -14,44 +18,19 @@ import {
 } from "@/lib/proof";
 import { Art, CopyText, Totals, Lineup } from "./components";
 
+import { Studio } from "./shirt/studio";
+
 const blank = (): Shirt => ({ name: "", number: "", size: "" });
 export function emptyOrder(): Design {
   return {
     title: "",
-    art: "",
+    art: blankShirt(),
     rows: [blank(), blank()],
     sizes: defaultSizes,
     duplicates: false,
   };
 }
 export const draftKey = "woff.proof.unsent.v1";
-async function preview(file: File) {
-  if (
-    !["image/jpeg", "image/png"].includes(file.type) ||
-    file.size > 5 * 1024 * 1024
-  )
-    throw Error("Choose a JPG or PNG up to 5 MiB.");
-  const image = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    let scale = Math.min(1, 1800 / Math.max(image.width, image.height));
-    for (let step = 0; step < 6; step++) {
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const url = canvas.toDataURL("image/jpeg", 0.9);
-      if (url.length <= 700000 && url.startsWith("data:image/jpeg;"))
-        return url;
-      scale *= 0.8;
-    }
-    throw Error("Try a smaller image.");
-  } finally {
-    image.close();
-  }
-}
 type Props = {
   initial: Design;
   revision: boolean;
@@ -72,11 +51,30 @@ export function Editor({
   back,
   save,
 }: Props) {
-  const [draft, set] = useState(initial);
-  const [paste, write] = useState(""),
-    [loading, load] = useState(false);
+  const [draft, set] = useState({
+    ...initial,
+    art: initial.art || blankShirt(),
+  });
+  const [studio, showStudio] = useState(
+    !initial.art || typeof initial.art !== "string",
+  );
+  const originals = useRef<Partial<Record<Side, Print>>>({});
+  const [ready, markReady] = useState(false);
+  function step(design: boolean) {
+    showStudio(design);
+    markReady(false);
+    window.scrollTo(0, 0);
+  }
+  function leave() {
+    if (
+      JSON.stringify(initial) === JSON.stringify(draft) ||
+      confirm("Discard unsaved edits?")
+    )
+      back();
+  }
+  const [paste, write] = useState("");
+  const importer = useRef<HTMLDetailsElement>(null);
   const [sizeText, editSizes] = useState(initial.sizes.join(", "));
-  const input = useRef<HTMLInputElement>(null);
   const { rows, art, sizes } = draft;
   const { errors, repeated } = issues(rows, sizes);
   const blocked = queue && !revision && queue.used >= queue.limit;
@@ -85,7 +83,6 @@ export function Editor({
     title: draft.title.trim(),
     rows: rows.map((r) => ({ ...r, name: r.name.trim() })),
   };
-  const valid = !!validateOrder(data);
   const change = (rows: Shirt[]) =>
     set((s) => ({ ...s, rows, duplicates: false }));
   function patch(i: number, v: Partial<Shirt>) {
@@ -101,25 +98,9 @@ export function Editor({
         return;
       change(next);
       write("");
+      if (importer.current) importer.current.open = false;
     } catch (e) {
       toast.error((e as Error).message);
-    }
-  }
-  async function upload(file?: File) {
-    if (!file) return;
-    load(true);
-    try {
-      const url = await preview(file);
-      set((s) => ({ ...s, art: url }));
-    } catch (e) {
-      toast.error(
-        e instanceof DOMException
-          ? "This image could not be opened."
-          : (e as Error).message,
-      );
-    } finally {
-      load(false);
-      if (input.current) input.current.value = "";
     }
   }
   function keep(next: string) {
@@ -137,6 +118,19 @@ export function Editor({
       );
     }
   }
+  if (studio && typeof art !== "string")
+    return (
+      <Studio
+        art={art}
+        originals={originals.current}
+        revision={revision}
+        leave={leave}
+        next={() => step(false)}
+        onChange={(art) => set((s) => ({ ...s, art }))}
+      />
+    );
+  const hasArt = typeof art === "string" || art.front || art.back;
+  const valid = !!validateOrder(data);
   return (
     <>
       <div className="pf-title">
@@ -148,74 +142,78 @@ export function Editor({
               : "Check a list free. Only sending for approval uses an order."}
           </p>
         </div>
-        <button
-          className="pf-btn light"
-          onClick={() => {
-            if (
-              JSON.stringify(initial) === JSON.stringify(draft) ||
-              confirm("Discard unsaved edits?")
-            )
-              back();
-          }}
+        <Button
+          variant="secondary"
+          className="pf-btn"
+          onClick={() => (typeof art === "string" ? leave() : step(true))}
         >
-          Back
-        </button>
+          {typeof art === "string" ? "Orders" : "Edit shirt"}
+        </Button>
       </div>
       <div className="pf-grid">
         <section className="pf-card pf-stack">
           <h2>Team list</h2>
-          <label>
-            Paste a spreadsheet or a list in name, number, size order
-            <textarea
-              value={paste}
-              onChange={(e) => write(e.target.value)}
-              rows={3}
-              placeholder={"Tanvir, 07, M\nNila, 04, L"}
-            />
-          </label>
-          <p className="pf-small">
-            Separate columns with commas, tabs or |. Include a header to change
-            the column order. Use 2–50 rows.
-          </p>
-          <div className="pf-actions">
-            <button
-              className="pf-btn light"
-              disabled={!paste.trim()}
-              onClick={importRows}
-            >
-              Import rows
-            </button>
-            <button
-              className="pf-link"
-              onClick={() =>
-                write(
-                  "Name | Number | Size\nTanvir | 07 | M\nNila | 04 | L\nRafi | 11 | S",
-                )
-              }
-            >
-              Try example
-            </button>
-          </div>
-          <label>
-            Available sizes, separated by commas
-            <input
-              value={sizeText}
-              maxLength={175}
-              onChange={(e) => {
-                const text = e.target.value;
-                editSizes(text);
-                const sizes = Array.from(
-                  new Set(
-                    text
-                      .split(",")
-                      .map((s) => s.trim().toUpperCase())
-                      .filter(Boolean),
-                  ),
-                );
-                set({ ...draft, sizes });
-              }}
-            />
-          </label>
+          <details className="pf-options" ref={importer}>
+            <summary>Paste a team list</summary>
+            <div className="pf-stack">
+              <label>
+                Name, number and size
+                <textarea
+                  value={paste}
+                  onChange={(e) => write(e.target.value)}
+                  rows={3}
+                  placeholder={"Tanvir, 07, M\nNila, 04, L"}
+                />
+              </label>
+              <p className="pf-small">
+                Separate columns with commas, tabs or |. Include a header to
+                change the column order. Use 2–50 rows.
+              </p>
+              <div className="pf-actions">
+                <Button
+                  variant="secondary"
+                  className="pf-btn"
+                  disabled={!paste.trim()}
+                  onClick={importRows}
+                >
+                  Import rows
+                </Button>
+                <button
+                  className="pf-link"
+                  onClick={() =>
+                    write(
+                      "Name | Number | Size\nTanvir | 07 | M\nNila | 04 | L\nRafi | 11 | S",
+                    )
+                  }
+                >
+                  Try example
+                </button>
+              </div>
+            </div>
+          </details>
+          <details className="pf-options">
+            <summary>Edit available sizes</summary>
+            <label>
+              Available sizes, separated by commas
+              <input
+                value={sizeText}
+                maxLength={175}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  editSizes(text);
+                  const sizes = Array.from(
+                    new Set(
+                      text
+                        .split(",")
+                        .map((s) => s.trim().toUpperCase())
+                        .filter(Boolean),
+                    ),
+                  );
+                  set({ ...draft, sizes });
+                }}
+              />
+            </label>
+          </details>
           {(!sizes.length ||
             sizes.length > 16 ||
             sizes.some((s) => s.length > 10)) && (
@@ -271,13 +269,14 @@ export function Editor({
             </div>
           ))}
           <div className="pf-actions">
-            <button
-              className="pf-btn light"
+            <Button
+              variant="secondary"
+              className="pf-btn"
               disabled={rows.length >= 50}
               onClick={() => change([...rows, blank()])}
             >
               <Plus /> Add player
-            </button>
+            </Button>
             <CopyText
               label="Copy list"
               value={rows
@@ -286,17 +285,23 @@ export function Editor({
             />
           </div>
           <Totals data={draft} />
-          {!errors.length && <Lineup rows={rows} />}
-          {errors.length > 0 && (
-            <div role="status" className="pf-notice">
-              {errors.slice(0, 3).map((s) => (
-                <div key={s}>{s}</div>
-              ))}
-              {errors.length > 3
-                ? "And " + (errors.length - 3) + " more rows to check."
-                : ""}
-            </div>
+          {!errors.length && (
+            <Lineup
+              rows={rows}
+              color={typeof art === "string" ? undefined : art.color}
+            />
           )}
+          {errors.length > 0 &&
+            rows.some((r) => r.name || r.number || r.size) && (
+              <div role="status" className="pf-notice">
+                {errors.slice(0, 3).map((s) => (
+                  <div key={s}>{s}</div>
+                ))}
+                {errors.length > 3
+                  ? "And " + (errors.length - 3) + " more rows to check."
+                  : ""}
+              </div>
+            )}
           {repeated.length > 0 && (
             <label className="pf-check pf-notice">
               <input
@@ -323,21 +328,34 @@ export function Editor({
               onChange={(e) => set({ ...draft, title: e.target.value })}
             />
           </label>
-          <label>
-            Design proof · JPG or PNG up to 5 MiB
-            <input
-              ref={input}
-              type="file"
-              disabled={loading}
-              accept="image/jpeg,image/png"
-              onChange={(e) => upload(e.target.files?.[0])}
-            />
-          </label>
-          {loading ? <p>Preparing preview…</p> : art && <Art src={art} />}
+          {hasArt && <Art src={art} onReady={markReady} />}
+          {typeof art === "string" ? (
+            <Button
+              variant="secondary"
+              className="pf-btn"
+              onClick={() => {
+                if (confirm("Replace this flat proof with a new 3D design?")) {
+                  set({ ...draft, art: blankShirt() });
+                  step(true);
+                }
+              }}
+            >
+              Replace with a 3D shirt
+            </Button>
+          ) : (
+            !hasArt && (
+              <Button
+                variant="secondary"
+                className="pf-btn"
+                onClick={() => step(true)}
+              >
+                Add shirt artwork
+              </Button>
+            )
+          )}
           <p className="pf-small">
-            The captain sees this compressed preview on white and all{" "}
-            {rows.length} rows. Check the preview before sending. Keep your
-            production artwork separately.
+            The captain sees this preview and all {rows.length} rows. Keep your
+            original files for printing.
           </p>
           {!revision && (
             <p>
@@ -350,13 +368,13 @@ export function Editor({
                 Three orders free per verified shop account. Then $8/month for
                 20 orders.
               </p>
-              <button
+              <Button
+                variant="primary"
                 className="pf-btn"
-                disabled={loading}
                 onClick={() => keep("/sign-in?next=%2Fpricing%2Fproof")}
               >
                 Sign in and keep draft
-              </button>
+              </Button>
               <p className="pf-small">
                 Draft stays in this tab until restored. Return here in this tab
                 after signing in.
@@ -371,20 +389,25 @@ export function Editor({
               </p>
               {!queue.pro &&
                 (checkout ? (
-                  <button className="pf-btn" onClick={() => keep("/checkout")}>
+                  <Button
+                    variant="primary"
+                    className="pf-btn"
+                    onClick={() => keep("/checkout")}
+                  >
                     {test ? "Try test checkout" : "Upgrade to Pro"}
-                  </button>
+                  </Button>
                 ) : (
                   <Link className="pf-link" href="/contact">
                     Ask about the pilot
                   </Link>
                 ))}
-              <button
-                className="pf-btn light"
+              <Button
+                variant="secondary"
+                className="pf-btn"
                 onClick={() => keep("/pricing/proof")}
               >
                 Keep draft in this tab
-              </button>
+              </Button>
             </>
           ) : (
             <>
@@ -403,13 +426,14 @@ export function Editor({
                   numbers and sizes.
                 </p>
               )}
-              <button
+              <Button
+                variant="primary"
                 className="pf-btn"
-                disabled={!valid || loading}
+                disabled={!valid || !ready}
                 onClick={() => submit(data)}
               >
                 Create review link
-              </button>
+              </Button>
             </>
           )}
         </section>

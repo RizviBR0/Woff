@@ -13,6 +13,7 @@ out/
 build/
 coverage/
 extension/dist/
+public/proof/runtime/
 
 # Local logs, signing files, and TypeScript caches.
 *.log

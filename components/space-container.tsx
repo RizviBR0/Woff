@@ -817,7 +817,7 @@ export function SpaceContainer({
               <Button
                 size="sm"
                 variant="outline"
-                className="h-11 w-11 gap-0 rounded-xl border-transparent bg-foreground p-0 text-background hover:bg-foreground/85 hover:text-background sm:w-auto sm:gap-2 sm:px-4 md:h-10"
+                className="h-11 w-11 gap-0 rounded-xl border-transparent bg-foreground p-0 text-background shadow-none hover:bg-foreground/85 hover:text-background sm:w-auto sm:gap-2 sm:px-4 md:h-10"
                 onPointerEnter={warmSharingControls}
                 onFocus={warmSharingControls}
                 onClick={handleShare}

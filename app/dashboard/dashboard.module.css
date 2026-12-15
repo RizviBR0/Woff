@@ -179,7 +179,7 @@
 .dateDetail { font-size: 11px; color: hsl(var(--muted-foreground)); }
 .actionsCell { display: flex; align-items: center; justify-content: flex-end; gap: 5px; white-space: nowrap; }
 .table .actionsTd { padding-right: 20px; }
-.openButton { height: 32px; gap: 7px; padding: 0 10px; font-size: 12px; font-weight: 500; border-radius: 7px; background: hsl(var(--background) / .55); }
+.openButton { height: 32px; gap: 7px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 .openButton svg { color: hsl(var(--muted-foreground)); }
 .copyIconButton, .moreButton { width: 32px; height: 32px; border-radius: 7px; color: hsl(var(--muted-foreground)); background: transparent; transition: background-color .15s, color .15s; display: grid; place-items: center; flex-shrink: 0; }
 .copyIconButton:hover, .moreButton:hover, .moreButton[data-state="open"] { color: hsl(var(--foreground)); background: hsl(var(--accent)); }
