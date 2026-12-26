@@ -2,7 +2,7 @@
 
 # 🟠 Woff Space
 
-**Instant sharing for files, notes, images, and code — no sign-up required.**
+**Open a room, drop in files or notes, and send the link. Guests can join without an account.**
 
 [![Live](https://img.shields.io/badge/Live-woff--three.vercel.app-ff5a00?style=for-the-badge&logo=vercel&logoColor=white)](https://woff-three.vercel.app)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
@@ -10,6 +10,8 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 
 </div>
+
+[Try a room](https://woff-three.vercel.app/) · [See the live update fix](https://github.com/RizviBR0/Woff/commit/0620faeeee42572b69ccfecdd926fb8b7a81cdf7) · [Read the regression test](https://github.com/RizviBR0/Woff/commit/0620faeeee42572b69ccfecdd926fb8b7a81cdf7#diff-bea4987476a749ce9286c41ff0c57288700ce29542c9d8fed6cd84b58cfbc1ca)
 
 <div align="center">
   <img src="public/screenshot_woff_light.jpeg" alt="Woff Space Homepage" width="800" />
@@ -23,11 +25,13 @@
 
 ## 📖 Overview
 
-**Woff Proof** adds order approvals at `/pricing/proof`. Shops can check a roster, share a design with one captain and export the approved version. The [release notes](docs/woff-proof-release.md) cover the migration, 30-day order lifetime, free trial, billing limits and browser checks.
-
 **Woff Space** is an instant sharing platform. Create a room, add files, images, notes or code, and share its code or invitation link. Free rooms expire 48 hours after creation for both guests and signed-in users. Pro owners can set a different deadline and choose their own room code or URL. Basic sharing and receiving work without signup.
 
-The Free release uses the existing production Supabase and Vercel projects. Email sign-in was enabled after real confirmation delivery, account conversion and browser-room transfer checks on October 4. The October 7 update includes refreshed sign-in/sign-up screens, a complete checkout interface, and simpler room access controls; its current verification and deployment status is recorded in [launch readiness](docs/launch-readiness.md). Follow [release steps](docs/release-steps.md), [Pro checkout setup](docs/pro-checkout-setup.md), and [local database verification](supabase/tests/README.md) for setup details and migration-history mapping. The owner explicitly omitted cloud staging and a backup for this release; live payments remain closed.
+### Why a saved edit needed a reload
+
+Open the same room in two tabs. Both can show up as online even if one tab started its database listener before it had a session token. In that case a save succeeds but the other tab only sees it after a reload.
+
+The [room and note listeners](https://github.com/RizviBR0/Woff/commit/0620faeeee42572b69ccfecdd926fb8b7a81cdf7) now wait for the token. The [test](https://github.com/RizviBR0/Woff/commit/0620faeeee42572b69ccfecdd926fb8b7a81cdf7#diff-bea4987476a749ce9286c41ff0c57288700ce29542c9d8fed6cd84b58cfbc1ca) also covers leaving the room while the token is pending. That listener should never start.
 
 🔗 **Live**: [https://woff-three.vercel.app](https://woff-three.vercel.app)
 
@@ -112,6 +116,12 @@ The Free release uses the existing production Supabase and Vercel projects. Emai
 | `postcss`                       | CSS processing     |
 
 ---
+
+## Release notes
+
+**Woff Proof** adds order approvals at `/pricing/proof`. Shops can check a roster, share a design with one captain and export the approved version. The [release notes](docs/woff-proof-release.md) cover the migration, 30-day order lifetime, free trial, billing limits and browser checks.
+
+The Free release uses the existing production Supabase and Vercel projects. Email sign-in was enabled after real confirmation delivery, account conversion and browser-room transfer checks on October 4. The October 7 update includes refreshed sign-in/sign-up screens, a complete checkout interface, and simpler room access controls; its current verification and deployment status is recorded in [launch readiness](docs/launch-readiness.md). Follow [release steps](docs/release-steps.md), [Pro checkout setup](docs/pro-checkout-setup.md), and [local database verification](supabase/tests/README.md) for setup details and migration-history mapping. This release did not include a cloud staging environment or a backup. Live payments remain closed.
 
 ## 🚀 Getting Started
 
